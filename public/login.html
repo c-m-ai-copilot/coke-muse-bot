@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>登录 · Muse Bot</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="login-shell">
+    <section class="login-card">
+      <div class="brand-mark">
+        <span class="brand-orb">M</span>
+        <div>
+          <div class="brand-title">Muse Bot</div>
+          <div class="brand-sub">多 Agent 移动端调度工作台</div>
+        </div>
+      </div>
+
+      <form id="login-form" style="margin-top: 22px;">
+        <div class="form-field">
+          <label for="username">用户名</label>
+          <input id="username" name="username" class="input" type="text" autocomplete="username" value="muse" required />
+        </div>
+        <div class="form-field">
+          <label for="password">密码</label>
+          <div class="password-field-wrap">
+            <input id="password" name="password" class="input" type="password" autocomplete="current-password" placeholder="输入本地配置密码" required style="padding-right:64px;" />
+            <button id="toggle-password" type="button" class="pw-toggle-btn" aria-label="切换密码可见性">显示</button>
+          </div>
+        </div>
+        <div id="login-error" class="alert-error" style="display:none;"></div>
+        <button id="login-submit" type="submit" class="btn btn-primary" style="width:100%; margin-top: 20px;">
+          登录工作台
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module">
+    const basePath = (window.__MUSE_BOT_CONFIG__ && window.__MUSE_BOT_CONFIG__.basePath) || '';
+    const form = document.getElementById('login-form');
+    const errBox = document.getElementById('login-error');
+    const btn = document.getElementById('login-submit');
+    const pwInput = document.getElementById('password');
+    const togglePwBtn = document.getElementById('toggle-password');
+    togglePwBtn?.addEventListener('click', () => {
+      const showing = pwInput.type === 'text';
+      pwInput.type = showing ? 'password' : 'text';
+      togglePwBtn.textContent = showing ? '显示' : '隐藏';
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = '验证中...';
+      try {
+        const res = await fetch(`${basePath}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('username').value.trim(),
+            password: document.getElementById('password').value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errBox.textContent = data.error || '登录失败';
+          errBox.style.display = 'block';
+          return;
+        }
+        window.location.href = `${basePath}/`;
+      } catch (err) {
+        errBox.textContent = '网络请求失败，请重试';
+        errBox.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '登录工作台';
+      }
+    });
+  </script>
+</body>
+</html>

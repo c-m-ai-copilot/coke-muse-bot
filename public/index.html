@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Coke Muse Bot · 多 Agent 调度工作台</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="muse-toast" class="muse-toast" role="status" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Desktop Left Sidebar -->
+    <aside class="sidebar">
+      <div class="brand-mark">
+        <span class="brand-orb">M</span>
+        <div>
+          <div class="brand-title">Coke Muse Bot</div>
+          <div class="brand-sub">多 Agent 调度台 v007</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="主导航">
+        <button class="side-btn active" data-tab="dispatch" type="button">
+          <span class="side-btn-label"><span>💬</span><span>对话流 · Dispatch</span></span>
+        </button>
+        <button class="side-btn" data-tab="agents" type="button">
+          <span class="side-btn-label"><span>🤖</span><span>Agent 矩阵</span></span>
+          <span id="side-badge-agents" class="nav-badge mono">0/0</span>
+        </button>
+        <button class="side-btn" data-tab="dashboard" type="button">
+          <span class="side-btn-label"><span>📊</span><span>全景大盘</span></span>
+          <span id="side-badge-blocked" class="nav-badge nav-badge-alert" style="display:none;">0</span>
+        </button>
+      </nav>
+
+      <div style="border-top: 1px solid var(--muse-hair); padding-top: 14px; display:flex; flex-direction:column; gap:8px;">
+        <div id="sidebar-source-badge" class="status-pill">
+          <span class="dot dot-green"></span>
+          <span>连接检查中</span>
+        </div>
+        <button id="desktop-autorefresh-btn" class="btn btn-ghost btn-sm" type="button" data-autorefresh-toggle>
+          自动刷新：开 (15s)
+        </button>
+        <button id="desktop-logout-btn" class="btn btn-ghost btn-sm" type="button">退出登录</button>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-column">
+      <!-- Mobile Topbar -->
+      <header class="mobile-topbar">
+        <div class="brand-mark">
+          <span class="brand-orb" style="width:28px;height:28px;font-size:14px;">M</span>
+          <span class="brand-title" style="font-size:16px;">Muse Bot</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button id="mobile-autorefresh-btn" class="status-pill status-pill-btn" type="button" data-autorefresh-toggle title="切换 15 秒自动刷新">
+            <span class="dot dot-green"></span>
+            <span id="mobile-source-text">在线</span>
+          </button>
+          <button id="mobile-logout-btn" class="btn btn-ghost btn-sm" type="button" style="min-height:30px;padding:4px 10px;font-size:12px;">退出</button>
+        </div>
+      </header>
+
+      <!-- Upstream Fallback Banner (shown when Mac2 live API falls back to mock) -->
+      <div id="upstream-fallback-banner" class="fallback-banner" style="display:none;" role="status">
+        <span id="fallback-banner-text">Mac2 实时 API 暂不可达，当前以本地 Mock 演练运行</span>
+        <button id="btn-probe-upstream" class="btn btn-sm btn-secondary" type="button" style="min-height:28px;padding:3px 10px;font-size:12px;">重新探测 Mac2</button>
+      </div>
+
+      <!-- Tab Panels -->
+      <div class="view-container">
+        <!-- Tab 1: Dispatch -->
+        <section id="panel-dispatch" class="tab-panel active" aria-label="对话流">
+          <div class="dispatch-wrap">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+              <span style="font-size:12px;color:var(--muse-muted);">主控编排器 · 自动意图识别 / 任务拆解 / 行动卡片</span>
+              <button id="btn-clear-chat" class="btn btn-ghost btn-sm" type="button" style="min-height:28px;padding:3px 10px;font-size:12px;">清空会话</button>
+            </div>
+            <div id="pinned-cards-bar" class="pinned-bar" style="display:none;" aria-label="已置顶卡片"></div>
+            <div id="chat-stream" class="chat-stream"></div>
+
+            <div class="quick-chips" aria-label="快捷指令">
+              <button class="chip" data-cmd="查看全队状态" type="button">查看全队状态</button>
+              <button class="chip chip-accent" data-cmd="拆解任务：开发贪吃蛇像素游戏，含前端界面、音效与自动化测试" type="button">✨ 拆解并派发多子任务</button>
+              <button class="chip" data-cmd="排查阻塞告警任务" type="button">🚨 抢救阻塞任务</button>
+              <button class="chip" data-cmd="查看所有落盘项目" type="button">📦 落盘项目与版本</button>
+              <button class="chip" data-cmd="把 War3 拉到 Mac1" type="button">把 War3 拉到 Mac1</button>
+              <button class="chip" data-cmd="找最空闲账号派一个新调研任务" type="button">找最空闲账号派新调研</button>
+              <button class="chip" data-cmd="给所有空闲游戏推一下" type="button">给所有空闲游戏推一下</button>
+              <button class="chip" data-cmd="把 War3 跨号续接到空闲账号" type="button">War3 跨号续接</button>
+            </div>
+
+            <form id="dispatch-form" class="composer">
+              <input id="dispatch-input" type="text" placeholder="输入调度指令，如：拆解任务 / @GeminiPro#5 派发 / 把 War3 拉到 Mac1..." autocomplete="off" />
+              <button id="dispatch-send" type="submit" class="btn btn-primary btn-sm">发送</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- Tab 2: Agent Matrix (Mobile Sheet + Desktop Split-Pane) -->
+        <section id="panel-agents" class="tab-panel" aria-label="Agent 矩阵">
+          <div class="section-header">
+            <h2 class="section-title">Worker Agent 矩阵</h2>
+            <div style="display:flex;gap:8px;">
+              <button id="btn-toggle-add-account" class="btn btn-primary btn-sm" type="button">+ 新增账号</button>
+              <button id="agents-refresh-btn" class="btn btn-secondary btn-sm" type="button">刷新</button>
+            </div>
+          </div>
+
+          <div id="agents-filter-pills" class="filter-pills">
+            <button class="pill-btn active" data-agent-filter="all" type="button">全部账号</button>
+            <button class="pill-btn" data-agent-filter="online" type="button">在线</button>
+            <button class="pill-btn" data-agent-filter="busy" type="button">高负载</button>
+            <button class="pill-btn" data-agent-filter="offline" type="button">离线</button>
+          </div>
+
+          <form id="add-account-form" class="inline-panel" style="display:none;">
+            <div style="font-weight:700;font-size:14px;margin-bottom:10px;">新增 Worker Agent 账号</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+              <input id="new-acc-name" class="input" type="text" placeholder="显示名称（如 Gemini Pro #9）" required style="padding:8px 10px;font-size:13px;" />
+              <input id="new-acc-email" class="input" type="email" placeholder="账号邮箱（如 worker9@example.com）" required style="padding:8px 10px;font-size:13px;" />
+              <select id="new-acc-model" class="input" style="padding:8px 10px;font-size:13px;">
+                <option value="Neon">Neon (Gemini Pro)</option>
+                <option value="GPT-5.3-Codex">GPT-5.3-Codex</option>
+                <option value="Gemini-3-Pro">Gemini-3-Pro</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;">
+              <button type="submit" class="btn btn-primary btn-sm">保存账号</button>
+              <button id="btn-cancel-add-account" type="button" class="btn btn-ghost btn-sm">取消</button>
+            </div>
+          </form>
+
+          <div class="agents-split">
+            <div id="agents-grid" class="agents-grid"></div>
+            <aside id="desktop-agent-detail" class="desktop-detail-pane" aria-label="Agent 详情分栏">
+              <div style="font-size:13px;color:var(--muse-muted);padding:16px 0;text-align:center;">
+                点击左侧任意 Worker Agent 卡片查看独立上下文、专属状态流、开关监工或直接派发。
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Tab 3: Dashboard -->
+        <section id="panel-dashboard" class="tab-panel" aria-label="大盘">
+          <div class="section-header">
+            <h2 class="section-title">全景监控大盘</h2>
+            <span id="dash-sync-time" class="mono" style="font-size:12px;color:var(--muse-muted);"></span>
+          </div>
+
+          <div id="kpi-grid" class="kpi-grid"></div>
+
+          <div class="toolbar">
+            <button id="btn-chrome-sync" class="btn btn-primary btn-sm" type="button">立即巡检 Chrome</button>
+            <button id="btn-watchdog-tick" class="btn btn-sentinel btn-sm" type="button">执行一次监工</button>
+            <input id="dash-search" class="input" type="search" placeholder="搜索任务、账号或项目..." style="flex:1;min-width:160px;padding:7px 12px;font-size:13px;" />
+          </div>
+
+          <div id="dash-filters" class="filter-pills">
+            <button class="pill-btn active" data-filter="all" type="button">全部</button>
+            <button class="pill-btn" data-filter="working" type="button">干活中</button>
+            <button class="pill-btn" data-filter="idle" type="button">空闲</button>
+            <button class="pill-btn" data-filter="scheduled" type="button">定时等待</button>
+            <button class="pill-btn" data-filter="blocked" type="button">阻塞</button>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px;">
+            <h3 style="font-size:14px;margin:0;">全池任务状态</h3>
+            <div id="dash-view-toggle" class="view-toggle" role="group" aria-label="任务视图切换">
+              <button type="button" class="view-toggle-btn active" data-dash-view="list">列表</button>
+              <button type="button" class="view-toggle-btn" data-dash-view="swimlane">账号泳道</button>
+            </div>
+          </div>
+          <div id="dash-tasks-list" class="projects-grid"></div>
+
+          <h3 style="font-size:14px;margin:4px 0 8px;">已落盘项目 · 在线体验</h3>
+          <div id="projects-grid" class="projects-grid"></div>
+
+          <h3 style="font-size:14px;margin:8px 0 8px;">Master Agent 桥接插件（Codex / Antigravity）</h3>
+          <form id="bridge-form" class="inline-panel" style="margin-bottom:14px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+              <input id="bridge-name" class="input" type="text" placeholder="桥接名称（如 Codex CLI）" required style="padding:8px 10px;font-size:13px;" />
+              <select id="bridge-kind" class="input" style="padding:8px 10px;font-size:13px;">
+                <option value="http">HTTP Webhook</option>
+                <option value="cli">Local CLI</option>
+              </select>
+              <input id="bridge-endpoint" class="input" type="text" placeholder="Endpoint URL 或 CLI 路径" required style="padding:8px 10px;font-size:13px;" />
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <button type="submit" class="btn btn-secondary btn-sm">注册桥接插件</button>
+              <span id="bridges-count" class="mono" style="font-size:12px;color:var(--muse-muted);">已注册 0 个</span>
+            </div>
+          </form>
+
+          <h3 style="font-size:14px;margin:8px 0 8px;">实时事件日志</h3>
+          <div id="event-feed" class="event-feed"></div>
+        </section>
+      </div>
+
+      <!-- Mobile Bottom 3-Tab Nav -->
+      <nav class="bottom-nav" aria-label="移动端底部导航">
+        <button class="nav-tab active" data-tab="dispatch" type="button">
+          <span class="nav-icon">💬</span>
+          <span>对话流</span>
+        </button>
+        <button class="nav-tab" data-tab="agents" type="button">
+          <span class="nav-icon">🤖</span>
+          <span>Agent 矩阵</span>
+        </button>
+        <button class="nav-tab" data-tab="dashboard" type="button" style="position:relative;">
+          <span class="nav-icon">📊</span>
+          <span>大盘</span>
+          <span id="mobile-nav-alert-dot" class="nav-alert-dot" style="display:none;"></span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Mobile Agent Detail Sheet -->
+  <div id="agent-drawer" class="drawer-backdrop" aria-hidden="true">
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-agent-title">
+      <div class="drawer-handle" aria-hidden="true"></div>
+      <div class="section-header" style="margin-bottom:10px;">
+        <div>
+          <h3 id="drawer-agent-title" style="margin:0;font-size:17px;"></h3>
+          <div id="drawer-agent-sub" class="mono" style="font-size:12px;color:var(--muse-muted);margin-top:2px;"></div>
+        </div>
+        <button id="drawer-close-btn" class="btn btn-ghost btn-sm" type="button">关闭</button>
+      </div>
+      <div id="drawer-detail-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

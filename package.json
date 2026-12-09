@@ -1,0 +1,22 @@
+{
+  "name": "coke-muse-bot",
+  "version": "0.7.0",
+  "description": "Coke Muse Bot — Multi-Agent Mobile Dispatch Workbench",
+  "type": "module",
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/c-m-ai-copilot/coke-muse-bot.git"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "NODE_ENV=development node src/server.mjs",
+    "configure:local": "node scripts/configure-local.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "test": "node --test tests/unit.test.mjs",
+    "test:e2e": "node tests/e2e.playwright.mjs"
+  }
+}
