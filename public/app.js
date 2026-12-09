@@ -248,7 +248,7 @@ function welcomeMessage() {
   return {
     id: 'welcome-msg',
     role: 'assistant',
-    text: 'Coke Muse Bot v029 已就绪。支持自然语言自动意图识别、多子任务拆解并一键派发、阻塞任务抢救与 @账号定向调度。',
+    text: 'Coke Muse Bot v030 已就绪。支持自然语言自动意图识别、多子任务拆解并一键派发、阻塞任务抢救与 @账号定向调度。',
     cards: [],
     meta: { intent_label: '就绪待命' },
   };
@@ -1878,7 +1878,39 @@ function renderMentionPopover() {
     .join('');
 }
 
-document.getElementById('dispatch-input')?.addEventListener('input', renderMentionPopover);
+function updateComposerHint() {
+  const bar = document.getElementById('composer-hint-bar');
+  const input = document.getElementById('dispatch-input');
+  if (!bar || !input) return;
+  const val = input.value;
+  if (!val.trim()) {
+    bar.style.display = 'none';
+    bar.innerHTML = '';
+    return;
+  }
+  const len = val.trim().length;
+  const showDecompose = len >= 60 && !/^(拆解|拆分|分解|\/)/.test(val.trim());
+  bar.style.display = 'flex';
+  bar.innerHTML = `<span class="mono">${len} 字</span>${
+    showDecompose
+      ? '<button type="button" id="btn-prefix-decompose" class="pinned-pill">✨ 转为拆解任务</button>'
+      : ''
+  }`;
+}
+
+document.getElementById('dispatch-input')?.addEventListener('input', () => {
+  renderMentionPopover();
+  updateComposerHint();
+});
+
+document.getElementById('composer-hint-bar')?.addEventListener('click', (e) => {
+  if (!e.target.closest('#btn-prefix-decompose')) return;
+  const input = document.getElementById('dispatch-input');
+  if (!input) return;
+  input.value = `拆解任务：${input.value.trim()}`;
+  updateComposerHint();
+  input.focus();
+});
 document.getElementById('mention-popover')?.addEventListener('click', (e) => {
   const slashBtn = e.target.closest('[data-pick-slash]');
   if (slashBtn) {
@@ -1954,6 +1986,10 @@ document.getElementById('btn-copy-snapshot')?.addEventListener('click', async ()
   } catch {
     showToast('复制简报失败，可改用「导出简报」');
   }
+});
+
+document.getElementById('btn-export-csv')?.addEventListener('click', () => {
+  window.open(`${basePath}/api/export/snapshot?format=csv`, '_blank', 'noopener');
 });
 
 document.getElementById('btn-export-snapshot')?.addEventListener('click', () => {

@@ -64,7 +64,7 @@ test('full auth, BASE_PATH=/muse-bot, v004 task decomposition, blocked recovery,
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const healthData = await healthRes.json();
-    assert.equal(healthData.version, '0.29.0');
+    assert.equal(healthData.version, '0.30.0');
 
     // v009: Both root /favicon.ico and prefixed /muse-bot/favicon.ico return 204 (zero 404 console errors)
     const rootFav = await fetch(`http://127.0.0.1:${port}/favicon.ico`);
@@ -331,8 +331,16 @@ test('full auth, BASE_PATH=/muse-bot, v004 task decomposition, blocked recovery,
     });
     assert.equal(snapJsonRes.status, 200);
     const snapJson = await snapJsonRes.json();
-    assert.equal(snapJson.version, '0.29.0');
+    assert.equal(snapJson.version, '0.30.0');
     assert.equal(typeof snapJson.diagnostics?.avg_latency_ms, 'number');
+
+    const snapCsvRes = await fetch(`${baseUrl}/api/export/snapshot?format=csv`, {
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(snapCsvRes.status, 200);
+    assert.ok(snapCsvRes.headers.get('content-type').includes('text/csv'));
+    const snapCsv = await snapCsvRes.text();
+    assert.ok(snapCsv.includes('id,title,category,account_id'));
 
     // v010: POST /api/upstream/mode runtime switch (auto -> mock)
     const modeAutoRes = await fetch(`${baseUrl}/api/upstream/mode`, {

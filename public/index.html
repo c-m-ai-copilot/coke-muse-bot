@@ -17,7 +17,7 @@
         <span class="brand-orb">M</span>
         <div>
           <div class="brand-title">Coke Muse Bot</div>
-          <div class="brand-sub">多 Agent 调度台 v029</div>
+          <div class="brand-sub">多 Agent 调度台 v030</div>
         </div>
       </div>
 
@@ -116,6 +116,7 @@
               <button id="btn-voice-input" type="button" class="composer-icon-btn" title="语音输入调度指令" aria-label="语音输入">🎙️</button>
               <button id="dispatch-send" type="submit" class="btn btn-primary btn-sm">发送</button>
             </form>
+            <div id="composer-hint-bar" class="composer-hint-bar" style="display:none;"></div>
           </div>
         </section>
 
@@ -185,6 +186,7 @@
             <button id="btn-recover-blocked" class="btn btn-danger btn-sm" type="button" style="display:none;">🚨 抢救阻塞任务</button>
             <button id="btn-copy-snapshot" class="btn btn-ghost btn-sm" type="button">复制简报</button>
             <button id="btn-export-snapshot" class="btn btn-ghost btn-sm" type="button">导出简报</button>
+            <button id="btn-export-csv" class="btn btn-ghost btn-sm" type="button">导出 CSV</button>
             <select id="dash-model-filter" class="input" aria-label="按模型筛选" style="width:auto;min-width:116px;padding:7px 10px;font-size:13px;">
               <option value="all">全部模型</option>
               <option value="Neon">Neon</option>

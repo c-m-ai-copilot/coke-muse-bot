@@ -176,7 +176,7 @@ export async function createMuseBotServer(overrides = {}) {
         return sendJson(res, 200, {
           ok: true,
           service: 'muse-bot',
-          version: '0.29.0',
+          version: '0.30.0',
           base_path: config.basePath || '/',
           storage: store.engine,
           agent_team_mode: config.agentTeamMode,
@@ -632,10 +632,51 @@ export async function createMuseBotServer(overrides = {}) {
           : 0;
         const s = ov.summary || {};
         const format = urlObj.searchParams.get('format') || 'md';
+        if (format === 'csv') {
+          const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const header = [
+            'id',
+            'title',
+            'category',
+            'account_id',
+            'model',
+            'status',
+            'version',
+            'supervise_enabled',
+            'nudges_today',
+            'synced_mac1',
+            'updated_at',
+          ].join(',');
+          const rows = (ov.tasks || []).map((t) =>
+            [
+              t.id,
+              t.title,
+              t.category || 'general',
+              t.account_id,
+              t.model || '',
+              t.status,
+              t.version || '',
+              Boolean(t.supervise_enabled),
+              t.nudges_today ?? 0,
+              Boolean(t.synced_mac1),
+              t.updated_at || '',
+            ]
+              .map(escCsv)
+              .join(',')
+          );
+          const csvBody = '\uFEFF' + [header, ...rows].join('\n') + '\n';
+          res.writeHead(200, {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="muse-bot-tasks.csv"',
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          return res.end(csvBody);
+        }
         if (format === 'json') {
           return sendJson(res, 200, {
             exported_at: new Date().toISOString(),
-            version: '0.29.0',
+            version: '0.30.0',
             diagnostics: {
               mode: diag.mode,
               source: diag.source,

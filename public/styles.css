@@ -1515,3 +1515,14 @@ a {
   border-radius: 999px;
   line-height: 1.3;
 }
+
+/* === v030: Composer Char Counter & Quick Decompose Hint === */
+.composer-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muse-muted);
+  padding: 4px 4px 0;
+}

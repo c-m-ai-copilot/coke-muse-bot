@@ -1,4 +1,4 @@
-# Coke Muse Bot — 多 Agent 移动端调度工作台 (v029)
+# Coke Muse Bot — 多 Agent 移动端调度工作台 (v030)
 
 公开仓库：<https://github.com/c-m-ai-copilot/coke-muse-bot.git>
 
@@ -16,7 +16,7 @@ Coke Muse Bot 是面向多账号 Agent Team（8–9+ Gemini Pro 账号 + Codex +
    - 每个 Worker Agent 一张状态卡（在线点、模型、Chrome Profile、负载与实时监工计数、当前主任务与版本号），支持 `全部 / 在线 / 高负载 / 离线` 筛选、`⇅ 低负载优先` 一键排序、关键词实时搜索、离线数量提示、一键「巡检同步」与在线「+ 新增账号」。
    - 手机端底部抽屉（`390×844` 单手友好，支持下拉手势及 `Esc` 关闭）与桌面端右侧分栏（`1440×900`）均展示 **Agent 独立上下文卡片**（含任务状态分布 `活/闲/阻`、最近活跃时间、离线重登指引与在线/离线切换 `PATCH /api/accounts/:id`、**按账号一键全开/全关监工** `POST /api/accounts/:id/supervise-all`、一键「⚡ 推空闲」与「复制摘要」）、名下任务操作（监工开关、内联 `✏️ 编辑`（标题/目标描述/分类标签一体化编辑）、自定义续推指令、Watchdog 参数内联编辑、拉取同步、打包 Zip、可选目标账号跨号续接）及 **Agent 专属状态时间线**。
 3. **Tab 3 · 大盘（Dashboard）**：
-   - 顶部紧凑 KPI（点击即可一键联动筛选 `干活中 / 空闲 / 阻塞`）与 **9 账号负载热力条 + 近 12 次巡检延迟趋势条**（点击热力胶囊直达对应 Agent 上下文）、**状态 × 模型 × 分类三维度组合筛选**（支持一键「↺ 重置筛选」）、**列表视图 / 按账号泳道视图切换与「最近更新 / 告警优先」排序**、一键「立即巡检 Chrome」「执行一次监工」「⚡ 批量推空闲」（`POST /api/tasks/nudge-idle`）「🚨 抢救阻塞任务」（`POST /api/tasks/recover-blocked`）、「复制简报」与「导出简报」（`GET /api/export/snapshot?format=md|json`，附带 9 账号实时负载热力与巡检均延迟）、已落盘项目「仅看未同步」快速筛选、「批量同步 Mac1」（`POST /api/artifacts/sync-all`）、一键「复制链接」与「在线体验 ↗」。
+   - 顶部紧凑 KPI（点击即可一键联动筛选 `干活中 / 空闲 / 阻塞`）与 **9 账号负载热力条 + 近 12 次巡检延迟趋势条**（点击热力胶囊直达对应 Agent 上下文）、**状态 × 模型 × 分类三维度组合筛选**（支持一键「↺ 重置筛选」）、**列表视图 / 按账号泳道视图切换与「最近更新 / 告警优先」排序**、一键「立即巡检 Chrome」「执行一次监工」「⚡ 批量推空闲」（`POST /api/tasks/nudge-idle`）「🚨 抢救阻塞任务」（`POST /api/tasks/recover-blocked`）、「复制简报」与「导出 CSV」（`format=csv`）与「导出简报」（`GET /api/export/snapshot?format=md|json`，附带 9 账号实时负载热力与巡检均延迟）、已落盘项目「仅看未同步」快速筛选、「批量同步 Mac1」（`POST /api/artifacts/sync-all`）、一键「复制链接」与「在线体验 ↗」。
    - 实时事件日志流支持事件类型筛选与点击直达对应 Agent 上下文（`全部 / 续推 / 巡检同步 / 跨号 / 告警`）；内置 **SSE 实时事件流（`GET /api/events/stream`）+ 15 秒轮询倒计时自动兜底**、原创内联 SVG Favicon + 后端 `/favicon.ico` & `/apple-touch-icon*.png` `204` 零 404 防护，以及侧边栏一键切换数据源模式（`POST /api/upstream/mode`）。
 
 ## 快速启动（Mac 本机）
