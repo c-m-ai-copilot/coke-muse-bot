@@ -16,7 +16,8 @@ if (fs.existsSync(envPath) && !force) {
 }
 
 const username = process.env.MUSE_BOT_USER || 'muse';
-const password = crypto.randomBytes(18).toString('base64url');
+const customPassword = (process.env.MUSE_BOT_PASSWORD || '').trim();
+const password = customPassword || crypto.randomBytes(18).toString('base64url');
 const passwordHash = hashPassword(password);
 const sessionSecret = crypto.randomBytes(32).toString('hex');
 const agentTeamApi = process.env.AGENT_TEAM_API || 'http://127.0.0.1:4310';

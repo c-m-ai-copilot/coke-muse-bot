@@ -1238,3 +1238,280 @@ a {
   background: var(--muse-cream);
   border-radius: 9px;
 }
+
+/* === v008 Chat Filter, Custom Chips & Offline Recovery Box === */
+.chat-filter-input {
+  width: 132px;
+  padding: 4px 9px;
+  font-size: 12px;
+  border-radius: 999px;
+  min-height: 28px;
+}
+.chip-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--muse-sentinel-bg);
+  border-color: #99F6E4;
+  color: var(--muse-sentinel);
+}
+.chip-del {
+  font-weight: 700;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.chip-del:hover {
+  opacity: 1;
+  color: var(--muse-red);
+}
+.offline-recover-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--muse-red-bg);
+  border: 1px solid #FECACA;
+  color: #991B1B;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* === v009 Danger Action Button === */
+.btn-danger {
+  background: var(--muse-red-bg);
+  color: var(--muse-red);
+  border-color: #FECACA;
+}
+.btn-danger:hover:not(:disabled) {
+  background: #FECACA;
+}
+
+/* === v010 Composer Templates Panel & Voice Input === */
+.composer-icon-btn {
+  border: 1px solid var(--muse-hair);
+  background: var(--muse-cream);
+  color: var(--muse-ink);
+  border-radius: 10px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 6px;
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.composer-icon-btn.listening {
+  background: var(--muse-red-bg);
+  border-color: #FCA5A5;
+}
+.templates-panel {
+  background: var(--muse-paper);
+  border: 1px solid var(--muse-hair);
+  border-radius: 14px;
+  padding: 10px;
+  margin-bottom: 6px;
+  box-shadow: var(--shadow-card);
+  flex-shrink: 0;
+}
+.tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.tpl-btn {
+  border: 1px solid var(--muse-hair);
+  background: var(--muse-cream);
+  color: var(--muse-ink);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tpl-btn:hover {
+  border-color: var(--muse-cobalt);
+  background: #EFF6FF;
+}
+
+/* === v013: 9-Account Load Heatmap & Latency Sparkbar + Inline Rename === */
+.telemetry-bar {
+  background: var(--muse-paper);
+  border: 1px solid var(--muse-hair);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.telemetry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.telemetry-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muse-muted);
+}
+
+.heatmap-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.heat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--muse-hair);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--muse-cream);
+  color: var(--muse-ink);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.heat-pill:hover {
+  border-color: var(--muse-cobalt);
+  transform: translateY(-1px);
+}
+
+.heat-idle { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; }
+.heat-active { background: #EFF6FF; color: #1E40AF; border-color: #BFDBFE; }
+.heat-busy { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+.heat-offline { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
+
+.spark-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 24px;
+}
+
+.spark-bar {
+  width: 8px;
+  min-height: 4px;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--muse-cobalt);
+  opacity: 0.85;
+}
+
+.spark-bar.spark-err {
+  background: var(--muse-red);
+}
+
+.rename-inline-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.rename-inline-row .input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+/* === v014: Pinned Card Pulse & Multi-field Inline Task Editor === */
+@keyframes cardPulse {
+  0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45); }
+  70% { box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}
+
+.action-card.card-pulse {
+  animation: cardPulse 0.9s ease-out;
+  border-color: var(--muse-cobalt);
+}
+
+.rename-inline-row.edit-stack {
+  flex-direction: column;
+  align-items: stretch;
+  background: var(--muse-paper);
+  border: 1px solid var(--muse-hair);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.edit-stack-foot {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* === v016: @ Mention Autocomplete Popover === */
+.mention-popover {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--muse-paper);
+  border: 1px solid var(--muse-cobalt);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  box-shadow: var(--shadow-card);
+}
+
+.mention-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--muse-hair);
+  background: var(--muse-cream);
+  color: var(--muse-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mention-opt:hover {
+  border-color: var(--muse-cobalt);
+  background: var(--muse-sky);
+  color: var(--muse-sky-ink);
+}
+
+/* === v022: Clickable Event Row === */
+.event-row-clickable {
+  cursor: pointer;
+  border-radius: 8px;
+  padding-left: 6px;
+  padding-right: 6px;
+  transition: background 0.12s ease;
+}
+
+.event-row-clickable:hover {
+  background: var(--muse-cream);
+}
+
+/* === v027: Mobile Bottom Nav Online Agents Pill === */
+.mobile-nav-pill {
+  position: absolute;
+  top: 4px;
+  right: 12%;
+  background: var(--muse-sky);
+  color: var(--muse-sky-ink);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.3;
+}

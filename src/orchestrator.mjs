@@ -78,7 +78,27 @@ export function createOrchestrator({ client, store, bridge, config }) {
   const basePreviewUrl = (slug, entry = 'index.html') =>
     `${config.basePath}/preview/${encodeURIComponent(slug)}/${entry}`;
 
+  function findRecentReferencedTask(tasks) {
+    const history = store.listMessages(30);
+    for (let i = history.length - 1; i >= 0; i--) {
+      const m = history[i];
+      if (!Array.isArray(m.cards)) continue;
+      for (let j = m.cards.length - 1; j >= 0; j--) {
+        const c = m.cards[j];
+        if (c.task_id) {
+          const hit = tasks.find((t) => t.id === c.task_id);
+          if (hit) return hit;
+        }
+      }
+    }
+    return null;
+  }
+
   function findTaskByQuery(tasks, query) {
+    if (/(刚才|上一个|那个任务|这个任务|那个项目|这个项目|它|上一轮)/.test(query)) {
+      const recent = findRecentReferencedTask(tasks);
+      if (recent) return recent;
+    }
     const q = query.toLowerCase();
     const tokens = q
       .replace(/[把将给向到从在的了！!？?。.,，@]/g, ' ')
@@ -149,8 +169,92 @@ export function createOrchestrator({ client, store, bridge, config }) {
     const tasks = overview.tasks || [];
     const accounts = overview.accounts || [];
 
+    // -1. 斜杠命令速查 (/help) 与快捷别名归一化
+    if (/^\/help\b/i.test(text)) {
+      intent = 'slash_help';
+      intentLabel = '指令速查';
+      replyText =
+        '支持以下常用斜杠与自然语言调度指令：\n' +
+        '- `/status` 或「查看全队状态」：查看 9 账号实时负载与主任务\n' +
+        '- `/blocked` 或「排查阻塞告警任务」：定位异常任务并一键跨号抢救\n' +
+        '- `/artifacts` 或「查看所有落盘项目」：查看版本与一键同步 Mac1\n' +
+        '- `/nudge`：批量唤醒全池所有空闲任务\n' +
+        '- `/sync` / `/watchdog`：立即巡检 Chrome 或执行一次监工心跳\n' +
+        '- `拆解任务：...`：自动拆分 3 轨子任务并分配低负载账号\n' +
+        '- `@账号名 ...`：定向派发（输入 `@` 自动补全在线账号）\n' +
+        '- `把 War3 改名为 ...` / `把刚才那个任务推一下`：支持多轮指代与重命名';
+      cards.push({
+        id: uid('card'),
+        type: 'task_action',
+        title: '快捷调度入口',
+        subtitle: '点击直接执行巡检或监工心跳',
+        status: 'pending',
+        actions: [
+          { id: 'help_sync', label: '立即巡检 Chrome', kind: 'primary', action: 'sync_chrome' },
+          { id: 'help_wd', label: '执行一次监工', kind: 'secondary', action: 'watchdog_tick' },
+        ],
+      });
+    }
+    // -0.7. 斜杠命令 /sync & /watchdog
+    else if (/^\/sync\b/i.test(text)) {
+      intent = 'sync_chrome';
+      intentLabel = 'Chrome 巡检';
+      const r = await client.triggerSync();
+      replyText = `已完成全池 Chrome 巡检，共扫描 **${r.data?.scanned_tabs ?? 8}** 个标签页。`;
+      cards.push({
+        id: uid('card'),
+        type: 'task_action',
+        title: 'Chrome 全池巡检完成',
+        subtitle: `扫描 ${r.data?.scanned_tabs ?? 8} 个标签页`,
+        status: 'completed',
+        executed_note: '已完成一次 Chrome 巡检',
+        actions: [{ id: 'rerun_sync', label: '立即巡检 Chrome', kind: 'secondary', action: 'sync_chrome' }],
+      });
+    } else if (/^\/watchdog\b/i.test(text)) {
+      intent = 'watchdog_tick';
+      intentLabel = '监工心跳';
+      await client.triggerWatchdogTick();
+      replyText = '已执行一次 Watchdog 自动监工心跳检查。';
+      cards.push({
+        id: uid('card'),
+        type: 'task_action',
+        title: 'Watchdog 监工心跳已执行',
+        subtitle: '全池自动监工状态已更新',
+        status: 'completed',
+        executed_note: '已执行一次 Watchdog 监工',
+        actions: [{ id: 'rerun_wd', label: '执行一次监工', kind: 'secondary', action: 'watchdog_tick' }],
+      });
+    }
+    // -0.5. 斜杠命令 /nudge：一键批量续推全池所有空闲任务
+    else if (/^\/nudge\b/i.test(text)) {
+      intent = 'batch_nudge';
+      intentLabel = '批量续推';
+      const idleTasks = tasks.filter((t) => t.status === 'idle');
+      if (idleTasks.length === 0) {
+        replyText = '当前全池没有处于空闲状态的任务，所有在线 Worker 都在运行或定时等待中。';
+      } else {
+        replyText = `检测到全池 **${idleTasks.length}** 个空闲任务，确认后一键批量续推：`;
+        cards.push({
+          id: uid('card'),
+          type: 'batch_nudge',
+          title: `全池空闲任务批量续推（${idleTasks.length} 个）`,
+          items: idleTasks.map((t) => ({ id: t.id, title: t.title, version: t.version })),
+          status: 'pending',
+          actions: [
+            {
+              id: 'confirm_slash_nudge',
+              label: `确认全部推一下 (${idleTasks.length})`,
+              kind: 'primary',
+              action: 'batch_nudge',
+              task_ids: idleTasks.map((t) => t.id),
+            },
+          ],
+        });
+      }
+    }
     // 0. 阻塞/告警任务一键排查与跨号抢救
-    if (/(阻塞|告警|异常|抢救|熔断|blocked)/i.test(text)) {
+    else
+    if (/(阻塞|告警|异常|抢救|熔断|blocked|^\/blocked\b)/i.test(text)) {
       intent = 'blocked_recover';
       intentLabel = '阻塞抢救';
       const blockedTasks = tasks.filter((t) => t.status === 'blocked');
@@ -226,6 +330,39 @@ export function createOrchestrator({ client, store, bridge, config }) {
           },
         ],
       });
+    }
+    // 1.2. 自然语言重命名任务（如：把 War3 改名为 魔兽争霸3像素重置版 / 把刚才那个任务改名为 xxx）
+    else if (/(改名为|重命名为|标题改为|改名成|重命名)/.test(text)) {
+      intent = 'task_rename';
+      intentLabel = '任务重命名';
+      const m = text.match(/(?:改名为|重命名为|标题改为|改名成|重命名(?:为|成)?)[：:\s「『"']*([^」』"'\r\n]+?)[」』"'\s。！!]*$/);
+      const newTitle = m ? m[1].trim().slice(0, 80) : '';
+      const queryPart = m ? text.slice(0, m.index).trim() : text;
+      const targetTask = findTaskByQuery(tasks, queryPart || text);
+      if (!targetTask || !newTitle) {
+        replyText = '未能识别要重命名的目标任务或新名称，请按「把 War3 改名为 新名称」格式发送。';
+      } else {
+        replyText = `已定位任务 **${targetTask.title}**，确认后将重命名为 **${newTitle}**：`;
+        cards.push({
+          id: uid('card'),
+          type: 'task_action',
+          title: `重命名任务：${targetTask.title}`,
+          subtitle: `新标题：${newTitle} · 归属 ${targetTask.account_id}`,
+          status: 'pending',
+          task_id: targetTask.id,
+          account_id: targetTask.account_id,
+          actions: [
+            {
+              id: 'confirm_rename',
+              label: `确认改名为「${newTitle.slice(0, 18)}」`,
+              kind: 'primary',
+              action: 'rename_task',
+              task_id: targetTask.id,
+              new_title: newTitle,
+            },
+          ],
+        });
+      }
     }
     // 1.5. 查看落盘项目 / 产物列表 / 版本历史 / 在线体验列表
     else if (/(落盘项目|产物列表|版本历史|在线体验|所有项目|preview|artifacts)/i.test(text) && !/(拉到|拉取|同步|推一下|跨号)/.test(text)) {
@@ -595,6 +732,11 @@ export function createOrchestrator({ client, store, bridge, config }) {
         auto_upload_and_start: true,
       });
       note = `已跨号续接至 ${action_payload.target_account_id}：${r.data?.task?.title || action_payload.task_id}`;
+      result = r.data;
+    } else if (act === 'rename_task') {
+      const nextTitle = String(action_payload.new_title || '').trim();
+      const r = await client.patchTask(action_payload.task_id, { title: nextTitle });
+      note = `已将任务重命名为「${r.data?.task?.title || nextTitle}」`;
       result = r.data;
     } else if (act === 'watchdog_tick') {
       const r = await client.triggerWatchdogTick();

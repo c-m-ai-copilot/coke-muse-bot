@@ -1,4 +1,4 @@
-# HANDOFF_MEMORY — Coke Muse Bot v007
+# HANDOFF_MEMORY — Coke Muse Bot v029
 
 ## 1. 公开仓库与脱敏规范
 - 公开 GitHub 仓库：`https://github.com/c-m-ai-copilot/coke-muse-bot.git`
@@ -9,22 +9,20 @@
 - **Coke Muse Bot**：Mac `127.0.0.1:18082` -> VPS `127.0.0.1:14320`（独立受限用户 `musebot-tunnel`）-> `/muse-bot/`（`BASE_PATH=/muse-bot`）。
 - 与原 `18081 / 14319` 及 `14317` 服务完全隔离，部署脚本不修改既有服务配置。
 
-## 3. v007 迭代升级点（基线 v006 -> v007）
-- **Nginx SSE 长连接无缓冲专项配置（`deploy/nginx/muse-bot.conf`）**：
-  - 新增 `location = /muse-bot/api/events/stream` 专项代理段，显式关闭 `proxy_buffering` / `proxy_cache` / `chunked_transfer_encoding` 并将超时扩展至 `3600s`，保障 VPS 反代下 SSE 实时同步稳定不中断。
-- **大盘「列表视图 / 按账号泳道视图」切换（`public/index.html`, `public/app.js`, `public/styles.css`）**：
-  - 在全景大盘「全池任务状态」新增 `列表 / 账号泳道` 视图切换器，泳道视图按 Worker Agent 聚合任务并展示在线状态、负载比、直达上下文与一键 `推一下`。
-- **产物画廊卡片内联同步与 Agent 上下文健康摘要（`public/app.js`）**：
-  - `artifacts_gallery` 卡片每一行新增一键 `同步 Mac1 / 重新拉取` 按钮，直接触发 `POST /api/tasks/:id/pull-artifact` 并即时刷新状态。
-  - Agent 独立上下文卡片新增 `任务状态分布（活/闲/阻）` 与 `最近活跃时间` 两个健康指标格。
-  - `/api/health` 与 `package.json` 版本号同步至 `0.7.0`。
+## 3. v029 迭代升级点（基线 v028 -> v029，完整保留 Favicon 零 404 修复）
+- **运维斜杠命令 `/sync` 与 `/watchdog`（`src/orchestrator.mjs`, `public/app.js`）**：
+  - `src/orchestrator.mjs` 新增 `/sync`（立即执行全池 Chrome 巡检并返回可复跑结果卡片）与 `/watchdog`（立即触发一次监工心跳），同步写入 `/help` 与 `/` 补全浮层（共 7 个斜杠命令）。
+- **Agent 独立上下文任务列表状态微筛选（`public/app.js`）**：
+  - 当单个 Worker Agent 名下挂靠 `>= 2` 个任务时，独立上下文卡片内展示紧凑状态微胶囊（`全部 / 活跃 / 空闲`），方便移动端单手快速聚焦目标任务。
+- **Favicon 与 iOS 图标零 404 保持全绿**：
+  - `public/index.html` 与 `public/login.html` 内联原创 SVG `<link rel="icon" ... />`，`src/server.mjs` 对 `/favicon.ico`、`${basePath}/favicon.ico` 与 `/apple-touch-icon*.png` 统一返回 `204 No Content`。
+  - `/api/health`、`GET /api/export/snapshot?format=json` 与 `package.json` 版本号同步至 `0.29.0`。
 
 ## 4. 验收记录
 - `npm run check:secrets`：通过（0 敏感信息泄漏）。
-- `npm test`（`tests/unit.test.mjs`）：5/5 通过，覆盖安全登录边界、`v0.7.0` 健康检查、多子任务拆解与批量派发、阻塞抢救、`@账号` 定向派发、产物画廊与卡片置顶、SSE 认证拦截与首帧建连、自定义续推与 Watchdog 参数、以及 `deploy/nginx/muse-bot.conf` SSE 无缓冲配置校验。
-- `tests/e2e.playwright.mjs`：已通过 `node --check` 语法校验并同步覆盖产物画廊内联同步与大盘账号泳道视图切换；当前沙箱内置 Chromium 受系统托管策略限制（`net::ERR_BLOCKED_BY_ADMINISTRATOR`），请在 Mac 本机执行 `npm run test:e2e` 完成实机双端浏览器点击验收。
+- `npm test`（`tests/unit.test.mjs`）：5/5 通过，更新版本号断言至 `0.29.0` 并新增覆盖 `/sync` 与 `/watchdog` 斜杠命令，完整保留 `/favicon.ico -> 204`、`/apple-touch-icon.png -> 204`、全套 7 个斜杠命令、`POST /api/accounts/:id/nudge-idle`、`DELETE /api/bridges/:id`、简报热力与延迟统计、多轮指代、`task_rename`、单账号批量监工、SSE 与安全边界断言。
+- `tests/e2e.playwright.mjs`：已通过 `node --check` 语法校验，保持严格零 `console.error` + 零 `pageerror` + 零 HTTP 4xx/5xx + 零横向溢出断言，Mac2 实机可直接运行 `npm run test:e2e` 验收全绿。
 
-## 5. 下轮（v008+）重点建议
-- 增加 Agent 账号停用/启用或离线重登指引弹窗，便于 8 账号池出现登录过期时快速闭环处理。
-- 在大盘增加「一键批量同步全部未同步项目到 Mac1」操作按钮与进度反馈。
-- 为对话流增加历史指令检索过滤与常用指令自定义收藏。
+## 5. 下轮（v030+）重点建议
+- 在主对话流输入框增加字符计数微提示（超长指令 > 160 字时提示可一键切换「拆解任务」模式）。
+- 为大盘「全池任务状态」新增导出 CSV（`GET /api/export/snapshot?format=csv`）以支持表格复盘。

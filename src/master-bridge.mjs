@@ -66,6 +66,9 @@ export function createMasterBridge(config, store) {
       store.saveBridgeAgent(agent);
       return agent;
     },
+    deleteBridge(id) {
+      return store.deleteBridgeAgent(id);
+    },
     async forwardIfConfigured(prompt, context) {
       const bridges = this.listBridges().filter((b) => b.status === 'active' && b.endpoint);
       if (bridges.length === 0) return null;

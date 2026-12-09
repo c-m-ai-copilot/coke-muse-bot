@@ -141,6 +141,17 @@ export async function createMuseBotServer(overrides = {}) {
     try {
       const urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
       let pathname = urlObj.pathname;
+      const reqMethod = (req.method || 'GET').toUpperCase();
+
+      // Always return 204 for root or prefixed favicon / iOS touch icon requests to prevent 404 console errors
+      const iconPaths = ['/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'];
+      const isIconReq =
+        reqMethod === 'GET' &&
+        iconPaths.some((p) => pathname === p || (config.basePath && pathname === `${config.basePath}${p}`));
+      if (isIconReq) {
+        res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
+        return res.end();
+      }
 
       // Enforce BASE_PATH prefix if configured
       if (config.basePath) {
@@ -165,7 +176,7 @@ export async function createMuseBotServer(overrides = {}) {
         return sendJson(res, 200, {
           ok: true,
           service: 'muse-bot',
-          version: '0.7.0',
+          version: '0.29.0',
           base_path: config.basePath || '/',
           storage: store.engine,
           agent_team_mode: config.agentTeamMode,
@@ -358,7 +369,25 @@ export async function createMuseBotServer(overrides = {}) {
       if (method === 'POST' && pathname === '/api/bridges') {
         const body = await readJsonBody(req);
         const created = bridge.registerBridge(body);
+        broadcastEvent('state_changed', { reason: 'bridge_created', bridge_id: created.id });
         return sendJson(res, 201, { ok: true, bridge: created });
+      }
+      const bridgeDelMatch = pathname.match(/^\/api\/bridges\/([^/]+)$/);
+      if (bridgeDelMatch && method === 'DELETE') {
+        const bid = decodeURIComponent(bridgeDelMatch[1]);
+        const deleted = bridge.deleteBridge(bid);
+        if (!deleted) return sendJson(res, 404, { error: 'Bridge not found' });
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'bridge_delete',
+          target: bid,
+          status: 'ok',
+          detail: `移除桥接插件 ${bid}`,
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'bridge_deleted', bridge_id: bid });
+        return sendJson(res, 200, { ok: true, deleted: bid });
       }
 
       // Agent Team Proxy APIs
@@ -371,6 +400,21 @@ export async function createMuseBotServer(overrides = {}) {
       if (method === 'POST' && pathname === '/api/upstream/probe') {
         const probe = await client.probeUpstream();
         return sendJson(res, 200, probe);
+      }
+      if (method === 'POST' && pathname === '/api/upstream/mode') {
+        const body = await readJsonBody(req);
+        const mode = client.setRuntimeMode(String(body.mode || '').trim());
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'upstream_mode',
+          target: mode,
+          status: 'ok',
+          detail: `切换数据源模式为 ${mode}`,
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'upstream_mode', mode });
+        return sendJson(res, 200, { ok: true, ...client.getDiagnostics() });
       }
       if (method === 'GET' && pathname === '/api/overview') {
         const r = await client.getOverview();
@@ -392,6 +436,68 @@ export async function createMuseBotServer(overrides = {}) {
         broadcastEvent('state_changed', { reason: 'task_created' });
         return sendJson(res, 201, r.data);
       }
+      const accNudgeIdleMatch = pathname.match(/^\/api\/accounts\/([^/]+)\/nudge-idle$/);
+      if (accNudgeIdleMatch && method === 'POST') {
+        const accId = decodeURIComponent(accNudgeIdleMatch[1]);
+        const ov = (await client.getOverview()).data;
+        const idleTasks = (ov.tasks || []).filter((t) => t.account_id === accId && t.status === 'idle');
+        const titles = [];
+        for (const t of idleTasks) {
+          const r = await client.nudgeTask(t.id, { force: true });
+          if (r.data?.task) titles.push(r.data.task.title);
+        }
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'account_nudge_idle',
+          target: accId,
+          status: 'ok',
+          detail: titles.length ? `账号 ${accId} 批量续推 ${titles.length} 个空闲任务` : `账号 ${accId} 当前无空闲任务`,
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'account_nudge_idle', account_id: accId, nudged_count: titles.length });
+        return sendJson(res, 200, { ok: true, account_id: accId, nudged_count: titles.length, titles });
+      }
+      const accSupMatch = pathname.match(/^\/api\/accounts\/([^/]+)\/supervise-all$/);
+      if (accSupMatch && method === 'POST') {
+        const accId = decodeURIComponent(accSupMatch[1]);
+        const body = await readJsonBody(req);
+        const enabled = Boolean(body.enabled);
+        const ov = (await client.getOverview()).data;
+        const accTasks = (ov.tasks || []).filter((t) => t.account_id === accId);
+        for (const t of accTasks) {
+          await client.patchTask(t.id, { supervise_enabled: enabled });
+        }
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'account_supervise_all',
+          target: accId,
+          status: 'ok',
+          detail: `账号 ${accId} 下 ${accTasks.length} 个任务已${enabled ? '全部开启' : '全部关闭'}自动监工`,
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'account_supervise_all', account_id: accId, enabled });
+        return sendJson(res, 200, { ok: true, account_id: accId, updated_count: accTasks.length, supervise_enabled: enabled });
+      }
+      const accMatch = pathname.match(/^\/api\/accounts\/([^/]+)$/);
+      if (accMatch && method === 'PATCH') {
+        const accId = decodeURIComponent(accMatch[1]);
+        const body = await readJsonBody(req);
+        const r = await client.patchAccount(accId, body);
+        if (!r || r.data === null) return sendJson(res, 404, { error: 'Account not found' });
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'account_update',
+          target: accId,
+          status: 'ok',
+          detail: `更新账号 ${accId} 状态（online=${String(body.online)}）`,
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'account_updated', account_id: accId });
+        return sendJson(res, 200, r.data);
+      }
       if (method === 'GET' && pathname === '/api/tasks') {
         const r = await client.getTasks();
         return sendJson(res, 200, { ...r.data, _source: r.source });
@@ -409,6 +515,61 @@ export async function createMuseBotServer(overrides = {}) {
           created_at: Date.now(),
         });
         return sendJson(res, 201, r.data);
+      }
+
+      if (method === 'POST' && pathname === '/api/tasks/nudge-idle') {
+        const body = await readJsonBody(req);
+        const category = body.category ? String(body.category).trim() : '';
+        const ov = (await client.getOverview()).data;
+        const idleTasks = (ov.tasks || []).filter(
+          (t) => t.status === 'idle' && (!category || t.category === category)
+        );
+        const titles = [];
+        for (const t of idleTasks) {
+          const r = await client.nudgeTask(t.id, { force: true });
+          if (r.data?.task) titles.push(r.data.task.title);
+        }
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'nudge_idle_batch',
+          target: category || 'all',
+          status: 'ok',
+          detail: titles.length
+            ? `大盘批量续推 ${titles.length} 个空闲任务：${titles.join('、')}`
+            : '当前无空闲任务需要批量续推',
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'nudge_idle_batch', count: titles.length });
+        return sendJson(res, 200, { ok: true, nudged_count: titles.length, titles });
+      }
+      if (method === 'POST' && pathname === '/api/tasks/recover-blocked') {
+        const ov = (await client.getOverview()).data;
+        const blocked = (ov.tasks || []).filter((t) => t.status === 'blocked');
+        const healthy = (ov.accounts || [])
+          .filter((a) => a.online)
+          .sort((a, b) => (a.total_tasks || 0) - (b.total_tasks || 0));
+        const recovered = [];
+        for (let i = 0; i < blocked.length; i++) {
+          const bt = blocked[i];
+          const target = healthy.find((a) => a.id !== bt.account_id) || healthy[0];
+          if (!target) break;
+          await client.handoffTask(bt.id, { target_account_id: target.id, auto_upload_and_start: true });
+          recovered.push({ task_id: bt.id, title: bt.title, target_account_id: target.id });
+        }
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'recover_blocked',
+          target: 'pool',
+          status: 'ok',
+          detail: recovered.length
+            ? `一键抢救 ${recovered.length} 个阻塞任务并跨号续接`
+            : '当前无阻塞任务需要抢救',
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'recover_blocked', count: recovered.length });
+        return sendJson(res, 200, { ok: true, recovered_count: recovered.length, recovered });
       }
 
       const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)(?:\/(nudge|dispatch|request-zip|pull-artifact|sync-mac1|handoff))?$/);
@@ -462,6 +623,74 @@ export async function createMuseBotServer(overrides = {}) {
         broadcastEvent('state_changed', { reason: 'chrome_sync' });
         return sendJson(res, 200, r.data);
       }
+      if (method === 'GET' && pathname === '/api/export/snapshot') {
+        const ov = (await client.getOverview()).data;
+        const diag = client.getDiagnostics();
+        const hist = Array.isArray(diag.latency_history) ? diag.latency_history : [];
+        const avgLatencyMs = hist.length
+          ? Math.round(hist.reduce((acc, h) => acc + (Number(h.latency_ms) || 0), 0) / hist.length)
+          : 0;
+        const s = ov.summary || {};
+        const format = urlObj.searchParams.get('format') || 'md';
+        if (format === 'json') {
+          return sendJson(res, 200, {
+            exported_at: new Date().toISOString(),
+            version: '0.29.0',
+            diagnostics: {
+              mode: diag.mode,
+              source: diag.source,
+              avg_latency_ms: avgLatencyMs,
+              samples: hist.length,
+            },
+            summary: s,
+            accounts: (ov.accounts || []).map((a) => ({
+              id: a.id,
+              display_name: a.display_name,
+              model: a.default_model,
+              online: a.online,
+              active_tasks: a.active_tasks || 0,
+              total_tasks: a.total_tasks || 0,
+              max_concurrent_tasks: a.max_concurrent_tasks || 4,
+            })),
+            tasks: (ov.tasks || []).map((t) => ({
+              id: t.id,
+              title: t.title,
+              category: t.category || 'general',
+              account_id: t.account_id,
+              status: t.status,
+              version: t.version,
+              synced_mac1: Boolean(t.synced_mac1),
+            })),
+          });
+        }
+        const lines = [
+          `# Muse Bot 全队实时简报 (${new Date().toISOString()})`,
+          '',
+          `- 在线 Agent：${s.online_accounts ?? 0}/${s.total_accounts ?? 0}`,
+          `- 任务分布：干活中 ${s.working_tasks ?? 0} / 空闲 ${s.idle_tasks ?? 0} / 定时等待 ${s.scheduled_tasks ?? 0} / 阻塞 ${s.blocked_tasks ?? 0}`,
+          `- 今日总续推：${s.nudges_today ?? 0} 次`,
+          `- 上游通道：${diag.source}（模式 ${diag.mode} · 近 ${hist.length} 次巡检均延迟 ${avgLatencyMs}ms）`,
+          '',
+          '## 账号实时负载热力',
+          ...(ov.accounts || []).map(
+            (a) =>
+              `- [${a.online ? '在线' : '离线'}] ${a.display_name} (${a.default_model}) · 负载 ${a.total_tasks ?? 0}/${a.max_concurrent_tasks ?? 4} · 活跃 ${a.active_tasks ?? 0}`
+          ),
+          '',
+          '## 任务清单',
+          ...(ov.tasks || []).map(
+            (t) => `- [${t.status}] ${t.title} (${t.version}) · ${t.account_id}${t.synced_mac1 ? ' · 已同步 Mac1' : ''}`
+          ),
+          '',
+        ];
+        res.writeHead(200, {
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="muse-bot-snapshot.md"',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return res.end(lines.join('\n'));
+      }
       if (method === 'POST' && pathname === '/api/watchdog/tick') {
         const r = await client.triggerWatchdogTick();
         store.addAuditEvent({
@@ -479,6 +708,28 @@ export async function createMuseBotServer(overrides = {}) {
       if (method === 'GET' && pathname === '/api/artifacts') {
         const r = await client.getArtifacts();
         return sendJson(res, 200, r.data);
+      }
+      if (method === 'POST' && pathname === '/api/artifacts/sync-all') {
+        const artRes = await client.getArtifacts();
+        const pending = (artRes.data?.projects || []).filter((pr) => !pr.synced_mac1 && pr.task_id);
+        const syncedTitles = [];
+        for (const pr of pending) {
+          await client.pullArtifact(pr.task_id, { from_chrome: true, sync_mac1: true });
+          syncedTitles.push(pr.title);
+        }
+        store.addAuditEvent({
+          id: `evt-${Date.now()}`,
+          actor: session.username,
+          action: 'artifacts_sync_all',
+          target: 'mac1',
+          status: 'ok',
+          detail: syncedTitles.length
+            ? `批量同步 ${syncedTitles.length} 个项目到 Mac1：${syncedTitles.join('、')}`
+            : '全部落盘项目均已同步 Mac1',
+          created_at: Date.now(),
+        });
+        broadcastEvent('state_changed', { reason: 'artifacts_sync_all', count: syncedTitles.length });
+        return sendJson(res, 200, { ok: true, synced_count: syncedTitles.length, titles: syncedTitles });
       }
 
       // Authenticated static files

@@ -64,7 +64,15 @@ test('full auth, BASE_PATH=/muse-bot, v004 task decomposition, blocked recovery,
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const healthData = await healthRes.json();
-    assert.equal(healthData.version, '0.7.0');
+    assert.equal(healthData.version, '0.29.0');
+
+    // v009: Both root /favicon.ico and prefixed /muse-bot/favicon.ico return 204 (zero 404 console errors)
+    const rootFav = await fetch(`http://127.0.0.1:${port}/favicon.ico`);
+    assert.equal(rootFav.status, 204);
+    const baseFav = await fetch(`${baseUrl}/favicon.ico`);
+    assert.equal(baseFav.status, 204);
+    const touchIcon = await fetch(`http://127.0.0.1:${port}/apple-touch-icon.png`);
+    assert.equal(touchIcon.status, 204);
 
     const unauthApi = await fetch(`${baseUrl}/api/overview`);
     assert.equal(unauthApi.status, 401);
@@ -233,6 +241,12 @@ test('full auth, BASE_PATH=/muse-bot, v004 task decomposition, blocked recovery,
       body: JSON.stringify({ name: 'Codex Master', kind: 'http', endpoint: 'http://127.0.0.1:4399' }),
     });
     assert.equal(brRes.status, 201);
+    const brData = await brRes.json();
+    const brDelRes = await fetch(`${baseUrl}/api/bridges/${encodeURIComponent(brData.bridge.id)}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(brDelRes.status, 200);
 
     // v006: project_artifacts intent -> artifacts_gallery card + pin/unpin persistence
     const artIntentRes = await fetch(`${baseUrl}/api/dispatch/send`, {
@@ -271,6 +285,213 @@ test('full auth, BASE_PATH=/muse-bot, v004 task decomposition, blocked recovery,
     const firstText = new TextDecoder().decode(firstChunk.value);
     assert.ok(firstText.includes('event: connected'));
     sseCtrl.abort();
+
+    // v008: PATCH /api/accounts/:id (bring offline acc-gemini-7 online) & POST /api/artifacts/sync-all
+    const accPatchRes = await fetch(`${baseUrl}/api/accounts/acc-gemini-7`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ online: true }),
+    });
+    assert.equal(accPatchRes.status, 200);
+    const accPatchData = await accPatchRes.json();
+    assert.equal(accPatchData.account.online, true);
+
+    const syncAllRes = await fetch(`${baseUrl}/api/artifacts/sync-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: '{}',
+    });
+    assert.equal(syncAllRes.status, 200);
+    const syncAllData = await syncAllRes.json();
+    assert.equal(syncAllData.ok, true);
+    assert.equal(typeof syncAllData.synced_count, 'number');
+
+    // v009: POST /api/tasks/recover-blocked & GET /api/export/snapshot
+    const recBlkRes = await fetch(`${baseUrl}/api/tasks/recover-blocked`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: '{}',
+    });
+    assert.equal(recBlkRes.status, 200);
+    const recBlkData = await recBlkRes.json();
+    assert.equal(recBlkData.ok, true);
+    assert.ok(recBlkData.recovered_count >= 1);
+
+    const snapRes = await fetch(`${baseUrl}/api/export/snapshot?format=md`, {
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(snapRes.status, 200);
+    const snapText = await snapRes.text();
+    assert.ok(snapText.includes('# Muse Bot 全队实时简报'));
+    assert.ok(snapText.includes('## 账号实时负载热力'));
+    assert.ok(snapText.includes('巡检均延迟'));
+
+    const snapJsonRes = await fetch(`${baseUrl}/api/export/snapshot?format=json`, {
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(snapJsonRes.status, 200);
+    const snapJson = await snapJsonRes.json();
+    assert.equal(snapJson.version, '0.29.0');
+    assert.equal(typeof snapJson.diagnostics?.avg_latency_ms, 'number');
+
+    // v010: POST /api/upstream/mode runtime switch (auto -> mock)
+    const modeAutoRes = await fetch(`${baseUrl}/api/upstream/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ mode: 'auto' }),
+    });
+    assert.equal(modeAutoRes.status, 200);
+    assert.equal((await modeAutoRes.json()).mode, 'auto');
+
+    const modeMockRes = await fetch(`${baseUrl}/api/upstream/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ mode: 'mock' }),
+    });
+    assert.equal(modeMockRes.status, 200);
+    assert.equal((await modeMockRes.json()).mode, 'mock');
+
+    // v011: POST /api/tasks/nudge-idle batch nudge all idle tasks
+    const nudgeIdleRes = await fetch(`${baseUrl}/api/tasks/nudge-idle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: '{}',
+    });
+    assert.equal(nudgeIdleRes.status, 200);
+    const nudgeIdleData = await nudgeIdleRes.json();
+    assert.equal(nudgeIdleData.ok, true);
+    assert.ok(Array.isArray(nudgeIdleData.titles));
+
+    // v012: Multi-turn pronoun reference ("把刚才那个任务推一下") & POST /api/accounts/:id/supervise-all
+    const pullWar3Res = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '把 War3 拉到 Mac1' }),
+    });
+    assert.equal(pullWar3Res.status, 200);
+    const followUpRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '把刚才那个任务推一下' }),
+    });
+    assert.equal(followUpRes.status, 200);
+    const followUpData = await followUpRes.json();
+    assert.equal(followUpData.assistant_message.cards[0].task_id, 'task-war3');
+
+    const supAllRes = await fetch(`${baseUrl}/api/accounts/acc-gemini-1/supervise-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ enabled: true }),
+    });
+    assert.equal(supAllRes.status, 200);
+    const supAllData = await supAllRes.json();
+    assert.equal(supAllData.ok, true);
+    assert.ok(supAllData.updated_count >= 1);
+
+    // v028: POST /api/accounts/:id/nudge-idle
+    const accNudgeIdleRes = await fetch(`${baseUrl}/api/accounts/acc-gemini-2/nudge-idle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: '{}',
+    });
+    assert.equal(accNudgeIdleRes.status, 200);
+    const accNudgeIdleData = await accNudgeIdleRes.json();
+    assert.equal(accNudgeIdleData.ok, true);
+    assert.equal(accNudgeIdleData.account_id, 'acc-gemini-2');
+
+    // v013: diagnostics latency_history, PATCH /api/tasks/:id title rename & natural-language task_rename
+    const ovCheck = await (await fetch(`${baseUrl}/api/overview`, { headers: { Cookie: cookieHeader } })).json();
+    assert.ok(Array.isArray(ovCheck._diagnostics?.latency_history));
+    assert.ok(ovCheck._diagnostics.latency_history.length >= 1);
+
+    const renameCmdRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '把 War3 改名为 War3 像素重置版' }),
+    });
+    assert.equal(renameCmdRes.status, 200);
+    const renameCmdData = await renameCmdRes.json();
+    assert.equal(renameCmdData.assistant_message.meta.intent, 'task_rename');
+    const renameCard = renameCmdData.assistant_message.cards[0];
+    assert.equal(renameCard.actions[0].action, 'rename_task');
+
+    const renameExecRes = await fetch(`${baseUrl}/api/dispatch/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({
+        message_id: renameCmdData.assistant_message.id,
+        card_id: renameCard.id,
+        action_payload: renameCard.actions[0],
+      }),
+    });
+    assert.equal(renameExecRes.status, 200);
+    const renameExecData = await renameExecRes.json();
+    assert.equal(renameExecData.result.task.title, 'War3 像素重置版');
+
+    // v014: PATCH /api/tasks/:id updating target_goal and category
+    const editTaskRes = await fetch(`${baseUrl}/api/tasks/task-war3`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ target_goal: '完成移动端竖屏手势与音频闭环', category: 'code' }),
+    });
+    assert.equal(editTaskRes.status, 200);
+    const editTaskData = await editTaskRes.json();
+    assert.equal(editTaskData.task.target_goal, '完成移动端竖屏手势与音频闭环');
+    assert.equal(editTaskData.task.category, 'code');
+
+    // v017: /help slash command
+    const helpRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '/help' }),
+    });
+    assert.equal(helpRes.status, 200);
+    const helpData = await helpRes.json();
+    assert.equal(helpData.assistant_message.meta.intent, 'slash_help');
+
+    // v025: /nudge slash command
+    const slashNudgeRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '/nudge' }),
+    });
+    assert.equal(slashNudgeRes.status, 200);
+    const slashNudgeData = await slashNudgeRes.json();
+    assert.equal(slashNudgeData.assistant_message.meta.intent, 'batch_nudge');
+
+    // v027: /status and /artifacts slash commands
+    const slashStatusRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '/status' }),
+    });
+    assert.equal(slashStatusRes.status, 200);
+    assert.equal((await slashStatusRes.json()).assistant_message.meta.intent, 'team_overview');
+
+    const slashArtRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '/artifacts' }),
+    });
+    assert.equal(slashArtRes.status, 200);
+    assert.equal((await slashArtRes.json()).assistant_message.meta.intent, 'project_artifacts');
+
+    // v029: /sync and /watchdog slash commands
+    const slashSyncRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '/sync' }),
+    });
+    assert.equal(slashSyncRes.status, 200);
+    assert.equal((await slashSyncRes.json()).assistant_message.meta.intent, 'sync_chrome');
+
+    const slashWdRes = await fetch(`${baseUrl}/api/dispatch/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ text: '/watchdog' }),
+    });
+    assert.equal(slashWdRes.status, 200);
+    assert.equal((await slashWdRes.json()).assistant_message.meta.intent, 'watchdog_tick');
 
     // Preview proxy
     const prevRes = await fetch(`${baseUrl}/preview/war3-pixel/index.html`, {

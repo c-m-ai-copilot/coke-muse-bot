@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Coke Muse Bot · 多 Agent 调度工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%232563EB'/%3E%3Cstop offset='100%25' stop-color='%230F766E'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='system-ui,sans-serif' font-size='34' font-weight='700' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -16,7 +17,7 @@
         <span class="brand-orb">M</span>
         <div>
           <div class="brand-title">Coke Muse Bot</div>
-          <div class="brand-sub">多 Agent 调度台 v007</div>
+          <div class="brand-sub">多 Agent 调度台 v029</div>
         </div>
       </div>
 
@@ -35,10 +36,10 @@
       </nav>
 
       <div style="border-top: 1px solid var(--muse-hair); padding-top: 14px; display:flex; flex-direction:column; gap:8px;">
-        <div id="sidebar-source-badge" class="status-pill">
+        <button id="sidebar-source-badge" class="status-pill status-pill-btn" type="button" title="点击切换 Mac2 自动连接 / 本地演练模式">
           <span class="dot dot-green"></span>
           <span>连接检查中</span>
-        </div>
+        </button>
         <button id="desktop-autorefresh-btn" class="btn btn-ghost btn-sm" type="button" data-autorefresh-toggle>
           自动刷新：开 (15s)
         </button>
@@ -74,12 +75,25 @@
         <!-- Tab 1: Dispatch -->
         <section id="panel-dispatch" class="tab-panel active" aria-label="对话流">
           <div class="dispatch-wrap">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
-              <span style="font-size:12px;color:var(--muse-muted);">主控编排器 · 自动意图识别 / 任务拆解 / 行动卡片</span>
-              <button id="btn-clear-chat" class="btn btn-ghost btn-sm" type="button" style="min-height:28px;padding:3px 10px;font-size:12px;">清空会话</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:12px;color:var(--muse-muted);display:inline-flex;align-items:center;gap:6px;">主控编排器 · 意图识别 / 任务拆解 / 行动卡片 <span id="chat-msg-count" class="badge badge-gray mono">0 条</span></span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <input id="chat-filter-input" class="input chat-filter-input" type="search" placeholder="过滤历史消息..." aria-label="过滤对话流" />
+                <button id="btn-export-chat" class="btn btn-ghost btn-sm" type="button" style="min-height:28px;padding:3px 10px;font-size:12px;">导出对话</button>
+                <button id="btn-clear-chat" class="btn btn-ghost btn-sm" type="button" style="min-height:28px;padding:3px 10px;font-size:12px;">清空会话</button>
+              </div>
             </div>
             <div id="pinned-cards-bar" class="pinned-bar" style="display:none;" aria-label="已置顶卡片"></div>
             <div id="chat-stream" class="chat-stream"></div>
+
+            <div id="templates-panel" class="templates-panel" style="display:none;" aria-label="常用指令模板">
+              <div class="tpl-grid">
+                <button type="button" class="tpl-btn" data-tpl-cmd="拆解任务：开发移动端新功能，含接口联调、单手交互与 E2E 测试">🧩 拆解三轨并行任务</button>
+                <button type="button" class="tpl-btn" data-tpl-cmd="排查阻塞告警任务">🚨 排查并抢救阻塞任务</button>
+                <button type="button" class="tpl-btn" data-tpl-cmd="查看所有落盘项目">📦 汇总全部落盘版本</button>
+                <button type="button" class="tpl-btn" data-tpl-cmd="给所有空闲游戏推一下">⚡ 批量续推空闲游戏</button>
+              </div>
+            </div>
 
             <div class="quick-chips" aria-label="快捷指令">
               <button class="chip" data-cmd="查看全队状态" type="button">查看全队状态</button>
@@ -90,10 +104,16 @@
               <button class="chip" data-cmd="找最空闲账号派一个新调研任务" type="button">找最空闲账号派新调研</button>
               <button class="chip" data-cmd="给所有空闲游戏推一下" type="button">给所有空闲游戏推一下</button>
               <button class="chip" data-cmd="把 War3 跨号续接到空闲账号" type="button">War3 跨号续接</button>
+              <span id="custom-chips-wrap" style="display:contents;"></span>
+              <button id="btn-recall-cmd" class="chip" type="button" title="回溯上一条发送过的调度指令">🕘 上一条</button>
+              <button id="btn-save-chip" class="chip" type="button" title="将输入框中的指令收藏为快捷标签">+ 收藏指令</button>
             </div>
 
+            <div id="mention-popover" class="mention-popover" style="display:none;" role="listbox" aria-label="在线账号自动补全"></div>
             <form id="dispatch-form" class="composer">
-              <input id="dispatch-input" type="text" placeholder="输入调度指令，如：拆解任务 / @GeminiPro#5 派发 / 把 War3 拉到 Mac1..." autocomplete="off" />
+              <button id="btn-templates-toggle" type="button" class="composer-icon-btn" title="常用指令模板" aria-label="常用指令模板">⚡</button>
+              <input id="dispatch-input" type="text" placeholder="输入调度指令，如：拆解任务 / @GeminiPro#5..." autocomplete="off" />
+              <button id="btn-voice-input" type="button" class="composer-icon-btn" title="语音输入调度指令" aria-label="语音输入">🎙️</button>
               <button id="dispatch-send" type="submit" class="btn btn-primary btn-sm">发送</button>
             </form>
           </div>
@@ -105,7 +125,8 @@
             <h2 class="section-title">Worker Agent 矩阵</h2>
             <div style="display:flex;gap:8px;">
               <button id="btn-toggle-add-account" class="btn btn-primary btn-sm" type="button">+ 新增账号</button>
-              <button id="agents-refresh-btn" class="btn btn-secondary btn-sm" type="button">刷新</button>
+              <button id="agents-sync-btn" class="btn btn-secondary btn-sm" type="button">巡检同步</button>
+              <button id="agents-refresh-btn" class="btn btn-ghost btn-sm" type="button">刷新</button>
             </div>
           </div>
 
@@ -114,6 +135,10 @@
             <button class="pill-btn" data-agent-filter="online" type="button">在线</button>
             <button class="pill-btn" data-agent-filter="busy" type="button">高负载</button>
             <button class="pill-btn" data-agent-filter="offline" type="button">离线</button>
+            <button id="btn-agent-sort-idle" class="pill-btn" type="button" title="按在线低负载优先排序">⇅ 低负载优先</button>
+          </div>
+          <div style="margin-bottom:10px;">
+            <input id="agents-search-input" class="input" type="search" placeholder="搜索账号名、邮箱、Profile 或主任务..." aria-label="搜索 Agent 账号" style="padding:7px 12px;font-size:13px;" />
           </div>
 
           <form id="add-account-form" class="inline-panel" style="display:none;">
@@ -151,11 +176,31 @@
           </div>
 
           <div id="kpi-grid" class="kpi-grid"></div>
+          <div id="dash-telemetry-bar" class="telemetry-bar" aria-label="9 账号负载热力与巡检延迟"></div>
 
           <div class="toolbar">
             <button id="btn-chrome-sync" class="btn btn-primary btn-sm" type="button">立即巡检 Chrome</button>
             <button id="btn-watchdog-tick" class="btn btn-sentinel btn-sm" type="button">执行一次监工</button>
-            <input id="dash-search" class="input" type="search" placeholder="搜索任务、账号或项目..." style="flex:1;min-width:160px;padding:7px 12px;font-size:13px;" />
+            <button id="btn-nudge-idle-all" class="btn btn-secondary btn-sm" type="button">⚡ 批量推空闲</button>
+            <button id="btn-recover-blocked" class="btn btn-danger btn-sm" type="button" style="display:none;">🚨 抢救阻塞任务</button>
+            <button id="btn-copy-snapshot" class="btn btn-ghost btn-sm" type="button">复制简报</button>
+            <button id="btn-export-snapshot" class="btn btn-ghost btn-sm" type="button">导出简报</button>
+            <select id="dash-model-filter" class="input" aria-label="按模型筛选" style="width:auto;min-width:116px;padding:7px 10px;font-size:13px;">
+              <option value="all">全部模型</option>
+              <option value="Neon">Neon</option>
+              <option value="GPT-5.3-Codex">GPT-5.3-Codex</option>
+              <option value="Gemini-3-Pro">Gemini-3-Pro</option>
+            </select>
+            <select id="dash-category-filter" class="input" aria-label="按分类筛选" style="width:auto;min-width:104px;padding:7px 10px;font-size:13px;">
+              <option value="all">全部分类</option>
+              <option value="game">game</option>
+              <option value="research">research</option>
+              <option value="code">code</option>
+              <option value="product">product</option>
+              <option value="ops">ops</option>
+              <option value="general">general</option>
+            </select>
+            <input id="dash-search" class="input" type="search" placeholder="搜索任务、账号或项目..." style="flex:1;min-width:150px;padding:7px 12px;font-size:13px;" />
           </div>
 
           <div id="dash-filters" class="filter-pills">
@@ -164,18 +209,28 @@
             <button class="pill-btn" data-filter="idle" type="button">空闲</button>
             <button class="pill-btn" data-filter="scheduled" type="button">定时等待</button>
             <button class="pill-btn" data-filter="blocked" type="button">阻塞</button>
+            <button id="btn-dash-reset-filters" class="pill-btn" type="button" style="display:none;color:var(--muse-cobalt);border-color:var(--muse-cobalt);">↺ 重置筛选</button>
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px;">
             <h3 style="font-size:14px;margin:0;">全池任务状态</h3>
-            <div id="dash-view-toggle" class="view-toggle" role="group" aria-label="任务视图切换">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button id="btn-dash-sort" class="pill-btn" type="button" title="切换任务排序方式">⇅ 最近更新</button>
+              <div id="dash-view-toggle" class="view-toggle" role="group" aria-label="任务视图切换">
               <button type="button" class="view-toggle-btn active" data-dash-view="list">列表</button>
               <button type="button" class="view-toggle-btn" data-dash-view="swimlane">账号泳道</button>
+              </div>
             </div>
           </div>
           <div id="dash-tasks-list" class="projects-grid"></div>
 
-          <h3 style="font-size:14px;margin:4px 0 8px;">已落盘项目 · 在线体验</h3>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 8px;flex-wrap:wrap;">
+            <h3 style="font-size:14px;margin:0;">已落盘项目 · 在线体验</h3>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button id="btn-filter-unsynced" class="pill-btn" type="button">仅看未同步</button>
+              <button id="btn-sync-all-artifacts" class="btn btn-secondary btn-sm" type="button" style="min-height:28px;padding:3px 10px;font-size:12px;">批量同步 Mac1</button>
+            </div>
+          </div>
           <div id="projects-grid" class="projects-grid"></div>
 
           <h3 style="font-size:14px;margin:8px 0 8px;">Master Agent 桥接插件（Codex / Antigravity）</h3>
@@ -192,9 +247,19 @@
               <button type="submit" class="btn btn-secondary btn-sm">注册桥接插件</button>
               <span id="bridges-count" class="mono" style="font-size:12px;color:var(--muse-muted);">已注册 0 个</span>
             </div>
+            <div id="bridges-list" class="mini-list" style="margin-top:10px;"></div>
           </form>
 
-          <h3 style="font-size:14px;margin:8px 0 8px;">实时事件日志</h3>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 6px;flex-wrap:wrap;">
+            <h3 style="font-size:14px;margin:0;">实时事件日志</h3>
+            <div id="event-type-filters" class="filter-pills" style="margin:0;padding:0;">
+              <button class="pill-btn active" data-event-filter="all" type="button">全部</button>
+              <button class="pill-btn" data-event-filter="nudge" type="button">续推</button>
+              <button class="pill-btn" data-event-filter="sync" type="button">巡检/同步</button>
+              <button class="pill-btn" data-event-filter="handoff" type="button">跨号</button>
+              <button class="pill-btn" data-event-filter="blocked" type="button">告警</button>
+            </div>
+          </div>
           <div id="event-feed" class="event-feed"></div>
         </section>
       </div>
@@ -205,9 +270,10 @@
           <span class="nav-icon">💬</span>
           <span>对话流</span>
         </button>
-        <button class="nav-tab" data-tab="agents" type="button">
+        <button class="nav-tab" data-tab="agents" type="button" style="position:relative;">
           <span class="nav-icon">🤖</span>
           <span>Agent 矩阵</span>
+          <span id="mobile-nav-agents-badge" class="mobile-nav-pill mono" style="display:none;">0/0</span>
         </button>
         <button class="nav-tab" data-tab="dashboard" type="button" style="position:relative;">
           <span class="nav-icon">📊</span>

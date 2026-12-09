@@ -43,11 +43,17 @@ async function runViewportSuite(browser, baseUrl, viewport, label) {
   const page = await context.newPage();
   const consoleErrors = [];
   const pageErrors = [];
+  const httpErrors = [];
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
   page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('response', (res) => {
+    if (res.status() >= 400) {
+      httpErrors.push(`${res.status()} ${res.url()}`);
+    }
+  });
 
   await page.goto(`${baseUrl}/`);
   await page.waitForURL('**/login');
@@ -69,11 +75,15 @@ async function runViewportSuite(browser, baseUrl, viewport, label) {
 
   await page.click('.chip.chip-accent');
   await page.waitForSelector('.action-card[data-card-type="task_plan"]');
-  // Uncheck the 3rd subtask so only 2 subtasks are dispatched
+  // v020: append a custom subtask, then uncheck the 3rd subtask so 3 subtasks are dispatched
+  await page.fill('.action-card[data-card-type="task_plan"] [data-plan-add-input]', '补充移动端触控音效');
+  await page.click('.action-card[data-card-type="task_plan"] [data-plan-add-btn]');
+  // v021: reassign first subtask target account before dispatch
+  await page.selectOption('.action-card[data-card-type="task_plan"] [data-plan-account] >> nth=0', 'acc-gemini-5');
   const thirdCheckbox = page.locator('.action-card[data-card-type="task_plan"] input[data-plan-toggle]').nth(2);
   await thirdCheckbox.uncheck();
   await page.click('.action-card[data-card-type="task_plan"] [data-card-action]');
-  await page.waitForFunction(() => document.body.innerText.includes('已一键并行派发 2 个子任务'));
+  await page.waitForFunction(() => document.body.innerText.includes('已一键并行派发 3 个子任务'));
 
   await page.fill('#dispatch-input', '把 War3 拉到 Mac1');
   await page.click('#dispatch-send');
@@ -84,6 +94,25 @@ async function runViewportSuite(browser, baseUrl, viewport, label) {
   await page.click('.action-card[data-card-type="artifacts_gallery"] .card-pin-btn');
   await page.waitForSelector('#pinned-cards-bar .pinned-pill');
   await page.click('.action-card[data-card-type="artifacts_gallery"] [data-gallery-pull="task-war3"]');
+  // v008: chat filter & custom favorite chip
+  await page.fill('#dispatch-input', '巡检全池 Chrome');
+  await page.click('#btn-save-chip');
+  await page.waitForSelector('#custom-chips-wrap .chip-custom');
+  await page.fill('#chat-filter-input', 'War3');
+  await page.fill('#chat-filter-input', '');
+  // v016 & v026: @ mention & / slash command autocomplete popover
+  await page.fill('#dispatch-input', '@');
+  await page.waitForSelector('#mention-popover .mention-opt');
+  await page.click('#mention-popover .mention-opt >> nth=0');
+  await page.fill('#dispatch-input', '/');
+  await page.waitForSelector('#mention-popover [data-pick-slash]');
+  await page.click('#mention-popover [data-pick-slash="/help"]');
+  await page.fill('#dispatch-input', '');
+  // v010: templates panel toggle
+  await page.click('#btn-templates-toggle');
+  await page.waitForSelector('#templates-panel .tpl-btn');
+  await assertNoHorizontalOverflow(page, label, 'tab-dispatch-templates');
+  await page.click('#btn-templates-toggle');
   await assertNoHorizontalOverflow(page, label, 'tab-dispatch-after-actions');
 
   // Tab 2: Agents + Add Account + Mobile Drawer vs Desktop Split-Pane + Custom Nudge + Watchdog Params
@@ -92,6 +121,13 @@ async function runViewportSuite(browser, baseUrl, viewport, label) {
   await page.waitForSelector('#panel-agents.active .agent-card');
   await assertNoHorizontalOverflow(page, label, 'tab-agents');
 
+  // v017: low-load priority sort toggle & v018: agent search
+  await page.click('#btn-agent-sort-idle');
+  await page.click('#btn-agent-sort-idle');
+  await page.fill('#agents-search-input', 'War3');
+  await page.fill('#agents-search-input', '');
+
+  await page.click('#agents-sync-btn');
   await page.click('#btn-toggle-add-account');
   await page.fill('#new-acc-name', 'Gemini Pro #9');
   await page.fill('#new-acc-email', 'worker9@example.com');
@@ -109,6 +145,19 @@ async function runViewportSuite(browser, baseUrl, viewport, label) {
 
   await page.fill(`${detailScope} [data-wd-idle="task-war3"]`, '8');
   await page.click(`${detailScope} [data-task-save-wd="task-war3"]`);
+  // v012: per-account supervise-all toggle
+  await page.click(`${detailScope} [data-account-supervise-all="acc-gemini-2"]`);
+  // v014: inline edit task title, target_goal & category
+  await page.click(`${detailScope} [data-task-rename-toggle="task-war3"]`);
+  await page.fill(`${detailScope} [data-goal-input="task-war3"]`, 'v014 竖屏单手闭环优化');
+  await page.selectOption(`${detailScope} [data-category-input="task-war3"]`, 'game');
+  await page.click(`${detailScope} [data-task-rename-save="task-war3"]`);
+  if (isMobile) {
+    await page.click('#drawer-close-btn');
+  }
+  // v008: verify offline account recovery card on acc-gemini-7
+  await page.click('.agent-card[data-agent-id="acc-gemini-7"]');
+  await page.waitForSelector(`${detailScope} .offline-recover-box`);
   if (isMobile) {
     await page.click('#drawer-close-btn');
   }
@@ -119,6 +168,9 @@ async function runViewportSuite(browser, baseUrl, viewport, label) {
   await assertNoHorizontalOverflow(page, label, 'tab-dashboard');
   await page.click('#kpi-grid [data-kpi-filter="working"]');
   await page.click('#dash-filters [data-filter="all"]');
+  // v023: Dashboard sort toggle (recent <-> alert priority)
+  await page.click('#btn-dash-sort');
+  await page.click('#btn-dash-sort');
   // v007: Dashboard swimlane view toggle
   await page.click('#dash-view-toggle [data-dash-view="swimlane"]');
   await page.waitForSelector('#dash-tasks-list .swimlane-card');
@@ -126,9 +178,31 @@ async function runViewportSuite(browser, baseUrl, viewport, label) {
   await page.click('#dash-view-toggle [data-dash-view="list"]');
   await page.click('#btn-chrome-sync');
   await page.click('#btn-watchdog-tick');
+  // v011: model filter & event type filter pills
+  await page.selectOption('#dash-model-filter', 'Neon');
+  await page.selectOption('#dash-model-filter', 'all');
+  // v015: category filter & v018: one-click reset filters
+  await page.selectOption('#dash-category-filter', 'game');
+  await page.waitForSelector('#btn-dash-reset-filters');
+  await page.click('#btn-dash-reset-filters');
+  await page.click('#event-type-filters [data-event-filter="nudge"]');
+  await page.click('#event-type-filters [data-event-filter="all"]');
+  // v026: unsynced artifacts filter toggle
+  await page.click('#btn-filter-unsynced');
+  await page.click('#btn-filter-unsynced');
+  // v022: event feed renders clickable account-linked entries
+  await page.waitForSelector('#event-feed .event-row-clickable');
+  // v013: 9-account heatmap pill renders & jumps to Agent context
+  await page.waitForSelector('#dash-telemetry-bar [data-heat-agent]');
+  await page.click('#dash-telemetry-bar [data-heat-agent="acc-gemini-2"]');
+  await page.waitForSelector(`${detailScope} [data-agent-context="acc-gemini-2"]`);
+  if (isMobile) {
+    await page.click('#drawer-close-btn');
+  }
 
   assert.equal(consoleErrors.length, 0, `${label} console errors: ${consoleErrors.join('; ')}`);
   assert.equal(pageErrors.length, 0, `${label} page errors: ${pageErrors.join('; ')}`);
+  assert.equal(httpErrors.length, 0, `${label} HTTP 4xx/5xx responses: ${httpErrors.join('; ')}`);
 
   await context.close();
   console.log(`PASS: Playwright E2E (${label} ${viewport.width}x${viewport.height})`);

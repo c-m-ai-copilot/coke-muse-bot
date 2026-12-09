@@ -13,6 +13,7 @@ const FORBIDDEN_PATTERNS = [
   { name: 'Hardcoded Local User Path', re: /\/Users\/[a-zA-Z0-9_-]+\// },
   { name: 'Hardcoded Production Domain', re: /codex\.cokeagent\.com/i },
   { name: 'Hardcoded scrypt hash outside tests', re: /MUSE_BOT_PASSWORD_HASH=scrypt\$/ },
+  { name: 'GitHub Personal Access Token (github_pat_/ghp_)', re: /\b(?:github_pat_|ghp_|gho_|ghu_|ghs_)[A-Za-z0-9_]{10,}\b/ },
 ];
 
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'data']);

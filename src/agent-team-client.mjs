@@ -2,11 +2,23 @@ import { createMockAgentTeam } from './mock-agent-team.mjs';
 
 export function createAgentTeamClient(config) {
   const mock = createMockAgentTeam();
-  let lastSource = config.agentTeamMode === 'mock' ? 'mock' : 'live';
+  let runtimeMode = config.agentTeamMode || 'auto';
+  let lastSource = runtimeMode === 'mock' ? 'mock' : 'live';
   let lastLatencyMs = null;
   let lastOkAt = null;
   let lastError = '';
   let consecutiveFailures = 0;
+  const latencyHistory = [];
+
+  function recordLatency(latencyMs, ok, source) {
+    latencyHistory.push({
+      ts: new Date().toISOString(),
+      latency_ms: Math.max(0, Number(latencyMs) || 0),
+      ok: Boolean(ok),
+      source,
+    });
+    if (latencyHistory.length > 12) latencyHistory.shift();
+  }
 
   async function requestLive(method, pathWithQuery, body, timeoutMs = 2500) {
     const controller = new AbortController();
@@ -29,11 +41,13 @@ export function createAgentTeamClient(config) {
       lastError = '';
       consecutiveFailures = 0;
       lastSource = 'live';
+      recordLatency(lastLatencyMs, true, 'live');
       return await res.json();
     } catch (err) {
       lastLatencyMs = Date.now() - started;
       lastError = err.name === 'AbortError' ? `Upstream timeout (${timeoutMs}ms)` : err.message;
       consecutiveFailures += 1;
+      recordLatency(lastLatencyMs, false, 'live-error');
       throw err;
     } finally {
       clearTimeout(timer);
@@ -41,16 +55,18 @@ export function createAgentTeamClient(config) {
   }
 
   async function callWithFallback(method, pathWithQuery, body, mockFn) {
-    if (config.agentTeamMode === 'mock') {
+    if (runtimeMode === 'mock') {
       lastSource = 'mock';
       lastError = '';
+      lastLatencyMs = 1;
+      recordLatency(1, true, 'mock');
       return { data: mockFn(), source: 'mock' };
     }
     try {
       const data = await requestLive(method, pathWithQuery, body);
       return { data, source: 'live' };
     } catch (err) {
-      if (config.agentTeamMode === 'live') {
+      if (runtimeMode === 'live') {
         throw err;
       }
       lastSource = 'mock-fallback';
@@ -59,7 +75,7 @@ export function createAgentTeamClient(config) {
   }
 
   async function probeUpstream() {
-    if (config.agentTeamMode === 'mock') {
+    if (runtimeMode === 'mock') {
       lastSource = 'mock';
       return {
         ok: true,
@@ -77,7 +93,7 @@ export function createAgentTeamClient(config) {
       return {
         ok: true,
         reachable: true,
-        mode: config.agentTeamMode,
+        mode: runtimeMode,
         source: 'live',
         latency_ms: lastLatencyMs,
         last_ok_at: lastOkAt,
@@ -85,11 +101,11 @@ export function createAgentTeamClient(config) {
         consecutive_failures: 0,
       };
     } catch (err) {
-      lastSource = config.agentTeamMode === 'live' ? 'live-error' : 'mock-fallback';
+      lastSource = runtimeMode === 'live' ? 'live-error' : 'mock-fallback';
       return {
         ok: false,
         reachable: false,
-        mode: config.agentTeamMode,
+        mode: runtimeMode,
         source: lastSource,
         latency_ms: lastLatencyMs,
         last_ok_at: lastOkAt,
@@ -101,19 +117,45 @@ export function createAgentTeamClient(config) {
 
   return {
     getSourceMode: () => lastSource,
+    setRuntimeMode(nextMode) {
+      if (!['auto', 'mock', 'live'].includes(nextMode)) {
+        throw new Error('Invalid mode: expected auto, mock, or live');
+      }
+      runtimeMode = nextMode;
+      if (runtimeMode === 'mock') {
+        lastSource = 'mock';
+        lastError = '';
+      }
+      return runtimeMode;
+    },
     getDiagnostics: () => ({
-      mode: config.agentTeamMode,
+      mode: runtimeMode,
       source: lastSource,
       upstream_configured: Boolean(config.agentTeamApi),
       latency_ms: lastLatencyMs,
       last_ok_at: lastOkAt,
       last_error: lastError,
       consecutive_failures: consecutiveFailures,
+      latency_history: [...latencyHistory],
     }),
     probeUpstream,
-    getOverview: () => callWithFallback('GET', '/api/overview', undefined, () => mock.getOverview()),
+    getOverview: async () => {
+      const res = await callWithFallback('GET', '/api/overview', undefined, () => mock.getOverview());
+      const d = res.data || {};
+      return {
+        ...res,
+        data: {
+          ...d,
+          summary: d.summary || {},
+          accounts: Array.isArray(d.accounts) ? d.accounts : [],
+          tasks: Array.isArray(d.tasks) ? d.tasks : [],
+          events: Array.isArray(d.events) ? d.events : [],
+        },
+      };
+    },
     getAccounts: () => callWithFallback('GET', '/api/accounts', undefined, () => mock.getAccounts()),
     createAccount: (body) => callWithFallback('POST', '/api/accounts', body, () => mock.createAccount(body)),
+    patchAccount: (id, body) => callWithFallback('PATCH', `/api/accounts/${encodeURIComponent(id)}`, body, () => mock.patchAccount(id, body)),
     getTasks: () => callWithFallback('GET', '/api/tasks', undefined, () => mock.getTasks()),
     createTask: (body) => callWithFallback('POST', '/api/tasks', body, () => mock.createTask(body)),
     patchTask: (id, body) =>
@@ -156,7 +198,7 @@ export function createAgentTeamClient(config) {
     async fetchPreview(slug, entryPath = 'index.html') {
       const safeSlug = String(slug || '').replace(/[^a-zA-Z0-9._-]/g, '');
       const safeEntry = String(entryPath || 'index.html').replace(/^\/+/, '');
-      if (config.agentTeamMode !== 'mock') {
+      if (runtimeMode !== 'mock') {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 3000);
         try {
@@ -169,7 +211,7 @@ export function createAgentTeamClient(config) {
             return { status: 200, contentType, body: buf, source: 'live' };
           }
         } catch {
-          if (config.agentTeamMode === 'live') {
+          if (runtimeMode === 'live') {
             return { status: 502, contentType: 'text/plain; charset=utf-8', body: Buffer.from('Preview upstream unavailable') };
           }
         } finally {

@@ -484,6 +484,18 @@ export function createMockAgentTeam() {
       addEvent('account', acc.id, '', `新增 Worker 账号 ${acc.display_name} (${acc.email})`);
       return { ok: true, account: acc };
     },
+    patchAccount(id, body = {}) {
+      const acc = accounts.find((a) => a.id === id);
+      if (!acc) return null;
+      if (typeof body.online === 'boolean') acc.online = body.online;
+      if (body.notes !== undefined) acc.notes = String(body.notes);
+      if (body.default_model) acc.default_model = String(body.default_model);
+      if (body.max_concurrent_tasks !== undefined) {
+        acc.max_concurrent_tasks = Math.max(1, Number(body.max_concurrent_tasks) || 4);
+      }
+      addEvent('account', acc.id, '', `更新账号 ${acc.display_name} 状态（${acc.online ? '在线就绪' : '离线维护'}）`);
+      return { ok: true, account: computeAccountsWithLoad().find((a) => a.id === id) || acc };
+    },
     getTasks() {
       return { tasks: [...tasks] };
     },
@@ -518,7 +530,11 @@ export function createMockAgentTeam() {
     patchTask(id, body) {
       const t = findTask(id);
       if (!t) return null;
+      const prevTitle = t.title;
       const fields = [
+        'title',
+        'target_goal',
+        'category',
         'status',
         'supervise_enabled',
         'idle_threshold_min',
@@ -528,10 +544,21 @@ export function createMockAgentTeam() {
         'workspace_path',
       ];
       for (const f of fields) {
-        if (body[f] !== undefined) t[f] = body[f];
+        if (body[f] !== undefined) {
+          if (f === 'title') {
+            const nextTitle = String(body[f]).trim();
+            if (nextTitle) t.title = nextTitle.slice(0, 80);
+          } else {
+            t[f] = body[f];
+          }
+        }
       }
       t.updated_at = new Date().toISOString();
-      addEvent('update', t.account_id, t.id, `更新任务 ${t.title} 配置（监工: ${t.supervise_enabled ? '开启' : '关闭'}）`);
+      const detailMsg =
+        t.title !== prevTitle
+          ? `重命名任务：${prevTitle} → ${t.title}`
+          : `更新任务 ${t.title} 配置（监工: ${t.supervise_enabled ? '开启' : '关闭'}）`;
+      addEvent('update', t.account_id, t.id, detailMsg);
       return { ok: true, task: t };
     },
     nudgeTask(id, body = {}) {

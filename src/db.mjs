@@ -138,6 +138,10 @@ export async function createStore(dataDir) {
           'INSERT OR REPLACE INTO bridge_agents (id, name, kind, endpoint, status, created_at) VALUES (?, ?, ?, ?, ?, ?)'
         ).run(agent.id, agent.name, agent.kind, agent.endpoint, agent.status || 'active', agent.created_at);
       },
+      deleteBridgeAgent(id) {
+        const res = db.prepare('DELETE FROM bridge_agents WHERE id = ?').run(id);
+        return (res?.changes || 0) > 0;
+      },
       close() {
         db.close();
       },
@@ -220,6 +224,15 @@ export async function createStore(dataDir) {
       if (idx >= 0) state.bridgeAgents[idx] = agent;
       else state.bridgeAgents.unshift(agent);
       persist();
+    },
+    deleteBridgeAgent(id) {
+      const before = state.bridgeAgents.length;
+      state.bridgeAgents = state.bridgeAgents.filter((a) => a.id !== id);
+      if (state.bridgeAgents.length !== before) {
+        persist();
+        return true;
+      }
+      return false;
     },
     close() {},
   };
