@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { hashPassword, verifyPassword, createLoginRateLimiter } from '../src/auth.mjs';
 import { createMuseBotServer } from '../src/server.mjs';
+import { normalizeOverviewPayload, normalizeArtifactsPayload } from '../src/agent-team-client.mjs';
 
 test('scrypt password hash & verify', () => {
   const hash = hashPassword('s3cr3t-pass');
@@ -64,7 +65,7 @@ test('full auth, BASE_PATH=/muse-bot, v004 task decomposition, blocked recovery,
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const healthData = await healthRes.json();
-    assert.equal(healthData.version, '0.7.0');
+    assert.equal(healthData.version, '1.0.0');
 
     const unauthApi = await fetch(`${baseUrl}/api/overview`);
     assert.equal(unauthApi.status, 401);
@@ -289,4 +290,32 @@ test('nginx config includes dedicated non-buffered SSE stream location', () => {
   assert.ok(conf.includes('location = /muse-bot/api/events/stream'));
   assert.ok(conf.includes('proxy_buffering off;'));
   assert.ok(conf.includes('proxy_read_timeout 3600s;'));
+});
+
+test("normalizeOverviewPayload & normalizeArtifactsPayload align real Mac2 :4310 schema", () => {
+  const rawOv = {
+    sync_status: { connected: true },
+    summary: { total_accounts: 9, active_accounts: 9, total_tasks: 2, working_tasks: 0, idle_tasks: 1, scheduled_waiting_tasks: 0, blocked_tasks: 0, active_alerts: 0, nudges_today: 5 },
+    accounts: [{ id: "acc_1", email: "a@gmail.com", display_name: "Alice", status: "active", default_model: "Neon", max_concurrent_tasks: 4, stats: { total_tasks: 2, active_tasks: 1, working_tasks: 0, idle_tasks: 1, blocked_tasks: 0, supervised_tasks: 0 } }],
+    tasks: [
+      { id: "t1", account_id: "acc_1", title: "Block Blast!", slug: "block-blast", status: "idle", current_version: "第1轮", preview_path: "/preview/block-blast/index.html" },
+      { id: "t2", account_id: "acc_1", title: "War3", slug: "war3-web-replica", status: "paused", current_version: "v178" },
+    ],
+  };
+  const ov = normalizeOverviewPayload(rawOv);
+  assert.equal(ov.summary.online_accounts, 9);
+  assert.equal(ov.summary.paused_tasks, 1);
+  assert.equal(ov.accounts[0].online, true);
+  assert.equal(ov.accounts[0].active_tasks, 1);
+  assert.equal(ov.accounts[0].paused_tasks, 1);
+
+  const rawArt = {
+    projects: {
+      "block-blast": { slug: "block-blast", entry_point: "index.html", file_count: 1, extracted_at: "2026-12-10T07:00:00Z" },
+    },
+  };
+  const arts = normalizeArtifactsPayload(rawArt, ov.tasks);
+  assert.equal(Array.isArray(arts.projects), true);
+  assert.equal(arts.projects.length, 1);
+  assert.equal(arts.projects[0].title, "Block Blast!");
 });

@@ -1,6 +1,6 @@
 {
   "name": "coke-muse-bot",
-  "version": "0.7.0",
+  "version": "1.0.0",
   "description": "Coke Muse Bot — Multi-Agent Mobile Dispatch Workbench",
   "type": "module",
   "private": false,

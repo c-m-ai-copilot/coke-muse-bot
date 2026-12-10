@@ -126,21 +126,24 @@ export function createOrchestrator({ client, store, bridge, config }) {
       });
   }
 
-  async function handleCommand(rawText, actor = 'muse') {
+  async function handleCommand(rawText, actor = 'muse', options = {}) {
     const text = String(rawText || '').trim();
+    const targetAgentId = String(options.targetAgentId || '').trim();
+    const targetTaskId = String(options.targetTaskId || '').trim();
+    const priorHistory = store.listMessages(12);
     const now = Date.now();
     const userMsg = {
       id: uid('msg'),
       role: 'user',
       text,
       cards: [],
-      meta: { actor },
+      meta: { actor, target_agent_id: targetAgentId || null, target_task_id: targetTaskId || null },
       created_at: now,
     };
     store.addMessage(userMsg);
 
-    let intent = 'general_dispatch';
-    let intentLabel = '智能派发';
+    let intent = 'master_chat';
+    let intentLabel = 'Muse 对话';
     let replyText = '';
     const cards = [];
 
@@ -149,8 +152,68 @@ export function createOrchestrator({ client, store, bridge, config }) {
     const tasks = overview.tasks || [];
     const accounts = overview.accounts || [];
 
+    // Direct 1-on-1 message to a specific Worker Agent (from Composer selector or Agent Matrix drawer)
+    if (targetAgentId) {
+      const targetAcc = accounts.find((a) => a.id === targetAgentId || a.email === targetAgentId);
+      const accTasks = tasks.filter((t) => t.account_id === targetAcc?.id);
+      const chosenTask =
+        (targetTaskId && tasks.find((t) => t.id === targetTaskId)) ||
+        accTasks.find((t) => t.status === 'idle' || t.status === 'working') ||
+        accTasks[0] ||
+        null;
+
+      intent = 'direct_agent_chat';
+      intentLabel = `直连 ${targetAcc?.display_name || targetAgentId}`;
+
+      if (!targetAcc) {
+        replyText = `未找到目标账号 \`${targetAgentId}\`，请刷新 Agent 矩阵后重试。`;
+      } else if (chosenTask) {
+        const nudgeRes = await client.nudgeTask(chosenTask.id, { force: true, prompt: text });
+        if (nudgeRes.data?.ok !== false) {
+          replyText = `已将你的消息直接发送到 **${targetAcc.display_name}**（\`${targetAcc.email}\`）的对话「**${chosenTask.title}**」中。\n\n> ${text}\n\n该 Gemini 账号正在处理你的指令，稍后可在「Agent 矩阵」或大盘查看最新回复与版本更新。`;
+        } else {
+          replyText = `向 **${targetAcc.display_name}** 发送消息未成功：${nudgeRes.data?.reason || nudgeRes.data?.error || '页面可能未处于空闲或 CDP 未连接'}。`;
+        }
+        cards.push({
+          id: uid('card'),
+          type: 'task_action',
+          title: chosenTask.title,
+          subtitle: `${targetAcc.display_name} · ${chosenTask.current_version || 'latest'}`,
+          status: nudgeRes.data?.ok !== false ? 'working' : 'blocked',
+          detail: chosenTask.last_summary ? `最近摘要：${chosenTask.last_summary.slice(0, 140)}` : '已直连发送至 Chrome Gemini 对话。',
+          actions: [
+            { id: 'sync_now', label: '巡检刷新回复', kind: 'secondary', action: 'sync_chrome' },
+            { id: 'pull_now', label: '拉取最新产物', kind: 'primary', action: 'pull_artifact', task_id: chosenTask.id },
+          ],
+        });
+      } else {
+        // Create a clean 1-round Neon task (supervise_enabled: false) and dispatch
+        const created = await client.createTask({
+          account_id: targetAcc.id,
+          title: text.slice(0, 48),
+          category: inferCategory(text),
+          task_type: 'chat_task',
+          model: 'Neon',
+          supervise_enabled: false,
+          dispatch_now: true,
+          dispatch_prompt: text,
+        });
+        replyText = `已在 **${targetAcc.display_name}**（\`${targetAcc.email}\`）开启单轮新对话并发送你的消息（未开启盲推监工）。`;
+        if (created.data?.task) {
+          cards.push({
+            id: uid('card'),
+            type: 'task_action',
+            title: created.data.task.title,
+            subtitle: `${targetAcc.display_name} · 单轮直出`,
+            status: 'working',
+            detail: '指令已发出，等待 Gemini 完成首轮回复。',
+            actions: [{ id: 'sync_now', label: '刷新状态', kind: 'secondary', action: 'sync_chrome' }],
+          });
+        }
+      }
+    }
     // 0. 阻塞/告警任务一键排查与跨号抢救
-    if (/(阻塞|告警|异常|抢救|熔断|blocked)/i.test(text)) {
+    else if (/(阻塞|告警|异常|抢救|熔断|blocked)/i.test(text)) {
       intent = 'blocked_recover';
       intentLabel = '阻塞抢救';
       const blockedTasks = tasks.filter((t) => t.status === 'blocked');
@@ -472,17 +535,21 @@ export function createOrchestrator({ client, store, bridge, config }) {
       const res = await client.triggerWatchdogTick();
       replyText = `已执行一次全池 Watchdog 监工周期（触发续推 ${res.data?.nudged_count ?? 0} 个任务）。`;
     }
-    // 8. Fallback: check Master Bridge plugin if configured, else provide helpful dispatch card
+    // 8. Real multi-turn AI conversation via Mac2 Antigravity (agy) or registered Master Bridge!
     else {
-      const bridged = await bridge.forwardIfConfigured(text, { summary: overview.summary });
-      if (bridged && bridged.reply) {
-        intent = 'bridge_reply';
-        intentLabel = 'Master Bridge';
-        replyText = bridged.reply;
+      const aiReply = await bridge.chatWithMasterAgent(text, {
+        history: priorHistory,
+        overview,
+      });
+      if (aiReply && aiReply.reply) {
+        intent = aiReply.provider === 'antigravity' ? 'antigravity_chat' : 'bridge_reply';
+        intentLabel = aiReply.provider === 'antigravity' ? 'Antigravity 主控' : 'Master Bridge';
+        replyText = aiReply.reply;
       } else {
         const best = rankOnlineAccounts(accounts)[0] || accounts[0];
         const category = inferCategory(text);
-        replyText = `已收到指令「${text}」。你可以直接点击下方快捷动作，或确认将此指令作为新任务派发给当前最空闲账号 **${best?.display_name || 'Worker'}**：`;
+        const errHint = aiReply?.error ? `\n\n> 注：主控大模型本次调用超时或未就绪（${aiReply.error.slice(0, 80)}），已切换为调度建议模式。` : '';
+        replyText = `已收到「${text}」。当前 **${overview.summary?.online_accounts ?? 0}/${overview.summary?.total_accounts ?? 0}** 个 Pro 账号在线；如需把这条需求直接派发给最空闲账号 **${best?.display_name || 'Worker'}**，点击下方按钮即可：${errHint}`;
         cards.push({
           id: uid('card'),
           type: 'account_recommend',

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +33,10 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
 };
+
+function uniqueEventId() {
+  return `evt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+}
 
 function sendJson(res, status, data, extraHeaders = {}) {
   const payload = JSON.stringify(data);
@@ -160,15 +165,22 @@ export async function createMuseBotServer(overrides = {}) {
         return sendJson(res, 403, { error: 'Forbidden: cross-origin write rejected' });
       }
 
+      // Public: Favicon (prevent spurious browser 404 console noise)
+      if ((method === 'GET' || method === 'HEAD') && pathname === '/favicon.ico') {
+        res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
+        return res.end();
+      }
+
       // Public: Health check
       if (method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, {
           ok: true,
           service: 'muse-bot',
-          version: '0.7.0',
+          version: '1.0.0',
           base_path: config.basePath || '/',
           storage: store.engine,
           agent_team_mode: config.agentTeamMode,
+          brain: bridge.getBrainStatus(),
           timestamp: new Date().toISOString(),
         });
       }
@@ -217,7 +229,7 @@ export async function createMuseBotServer(overrides = {}) {
         if (!okUser || !okPass) {
           rateLimiter.recordFailure(ip);
           store.addAuditEvent({
-            id: `evt-${Date.now()}`,
+            id: uniqueEventId(),
             actor: username || 'anonymous',
             action: 'login_failed',
             target: ip,
@@ -305,6 +317,7 @@ export async function createMuseBotServer(overrides = {}) {
         return sendJson(res, 200, {
           messages: store.listMessages(100),
           bridges: bridge.listBridges(),
+          brain: bridge.getBrainStatus(),
         });
       }
       if (method === 'POST' && pathname === '/api/dispatch/send') {
@@ -312,7 +325,10 @@ export async function createMuseBotServer(overrides = {}) {
         if (!body.text || !String(body.text).trim()) {
           return sendJson(res, 400, { error: 'text is required' });
         }
-        const result = await orchestrator.handleCommand(body.text, session.username);
+        const result = await orchestrator.handleCommand(body.text, session.username, {
+          targetAgentId: body.target_agent_id || '',
+          targetTaskId: body.target_task_id || '',
+        });
         broadcastEvent('state_changed', { reason: 'dispatch_send' });
         return sendJson(res, 200, result);
       }
@@ -378,6 +394,7 @@ export async function createMuseBotServer(overrides = {}) {
           ...r.data,
           _source: r.source,
           _diagnostics: client.getDiagnostics(),
+          brain: bridge.getBrainStatus(),
           audit_events: store.listAuditEvents(30),
         });
       }
@@ -400,7 +417,7 @@ export async function createMuseBotServer(overrides = {}) {
         const body = await readJsonBody(req);
         const r = await client.createTask(body);
         store.addAuditEvent({
-          id: `evt-${Date.now()}`,
+          id: uniqueEventId(),
           actor: session.username,
           action: 'create_task',
           target: body.account_id || 'auto',
@@ -430,7 +447,7 @@ export async function createMuseBotServer(overrides = {}) {
         if (r.data === null) return sendJson(res, 404, { error: 'Task not found' });
 
         store.addAuditEvent({
-          id: `evt-${Date.now()}`,
+          id: uniqueEventId(),
           actor: session.username,
           action: sub ? `task_${sub}` : 'task_update',
           target: taskId,
@@ -451,7 +468,7 @@ export async function createMuseBotServer(overrides = {}) {
       if (method === 'POST' && pathname === '/api/sync') {
         const r = await client.triggerSync();
         store.addAuditEvent({
-          id: `evt-${Date.now()}`,
+          id: uniqueEventId(),
           actor: session.username,
           action: 'chrome_sync',
           target: 'pool',
@@ -465,7 +482,7 @@ export async function createMuseBotServer(overrides = {}) {
       if (method === 'POST' && pathname === '/api/watchdog/tick') {
         const r = await client.triggerWatchdogTick();
         store.addAuditEvent({
-          id: `evt-${Date.now()}`,
+          id: uniqueEventId(),
           actor: session.username,
           action: 'watchdog_tick',
           target: 'pool',
@@ -477,7 +494,12 @@ export async function createMuseBotServer(overrides = {}) {
         return sendJson(res, 200, r.data);
       }
       if (method === 'GET' && pathname === '/api/artifacts') {
-        const r = await client.getArtifacts();
+        const ov = await client.getOverview();
+        const r = await client.getArtifacts(ov.data?.tasks || []);
+        return sendJson(res, 200, r.data);
+      }
+      if (method === 'GET' && pathname === '/api/storage') {
+        const r = await client.getStorage();
         return sendJson(res, 200, r.data);
       }
 
